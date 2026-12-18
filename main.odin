@@ -143,8 +143,8 @@ COMMANDS := map[Command]cstring{
     .Set_Library_Path = "Change library path",
     .Create_Playlist = "Create a new playlist",
     .Delete_Library_Cache_File = "Delete library cache",
-    .Increase_Font = "Increase font size"
-    .Decrease_Font = "Decrease font size"
+    .Increase_Font = "Increase font size",
+    .Decrease_Font = "Decrease font size",
 }
 
 App_State :: struct {

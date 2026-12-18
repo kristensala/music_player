@@ -1,5 +1,7 @@
 # music_player
 
+**This is a complete rewrite using SDL3 and OpenGL**
+
 ![Player](/images/demo.png)
 ![Command palette](/images/command_palette.png)
 
