@@ -133,13 +133,18 @@ Playback_Mode :: enum i32 {
 Command :: enum {
     Set_Library_Path,
     Create_Playlist,
-    Delete_Library_Cache_File
+    Delete_Library_Cache_File,
+    Increase_Font,
+    Decrease_Font,
+
 }
 
 COMMANDS := map[Command]cstring{
     .Set_Library_Path = "Change library path",
     .Create_Playlist = "Create a new playlist",
-    .Delete_Library_Cache_File = "Delete library cache"
+    .Delete_Library_Cache_File = "Delete library cache",
+    .Increase_Font = "Increase font size"
+    .Decrease_Font = "Decrease font size"
 }
 
 App_State :: struct {
@@ -162,6 +167,7 @@ App_State :: struct {
 
     // key = font size
     fonts: map[i32]rl.Font,
+    current_font_scale_factor: f32,
 
     config_path         : cstring,
     library_path        : cstring,
@@ -170,6 +176,8 @@ App_State :: struct {
 
     tracks: [dynamic]Track,
     albums: [dynamic]Album,
+
+    track_count: i32,
 
     playlist_path : string,
     playlists     : [dynamic]Playlist,
@@ -430,7 +438,7 @@ update_main :: proc(app_state: ^App_State) {
     if app_state.rescan_library {
         app_state.rescan_library = false
 
-        clear_cache(&app_state.album_art_cache)
+        clear_album_art_cache(&app_state.album_art_cache)
         reset_playback(app_state)
         reset_library(app_state)
 
@@ -864,6 +872,7 @@ init_library :: proc(app_state: ^App_State) {
 
     app_state.command_palette.artist_trigram_inverted_index = build_artist_trigram_inverted_index(app_state.artist_list)
     app_state.command_palette.album_trigram_inverted_index = build_album_trigram_inverted_index(app_state.albums)
+    app_state.track_count = i32(len(app_state.tracks))
 }
 
 @(require_results)
@@ -1115,6 +1124,7 @@ create_albums :: proc(app_state: ^App_State) {
     }
 }
 
+// @todo: instead of panic load the default cover and log the error
 @(private = "file")
 find_album_cover :: proc(dir: string) -> cstring {
     cover_path, err := filepath.join({dir, "cover.jpg"}, context.temp_allocator)
@@ -1173,6 +1183,9 @@ build_rows :: proc(app_state: ^App_State) {
             album_content_height += ROW_HEIGHT
         }
 
+        // @note(ksala): each album in list view takes 200px in height (because the cover art is 200x200),
+        // but if it does not have enough tracks to fill the 200px
+        // add empty "dummy" rows to fill it
         if album_content_height < ALBUM_COVER_SIZE {
             for ;; {
                 dummy_row := new(Row)
@@ -1402,13 +1415,13 @@ invalidate_cache :: proc(app_state: ^App_State) {
         album := &app_state.albums[cache_entry.album_idx]
         if album == nil do continue
 
-        remove_entry_from_cache(&app_state.album_art_cache, entry_idx_to_remove)
+        remove_album_art_entry_from_cache(&app_state.album_art_cache, entry_idx_to_remove)
         album.cover_art_cache_entry_idx = EMPTY_IDX
     }
 }
 
 @(private = "file")
-remove_entry_from_cache :: proc(cache: ^Album_Art_Cache, entry_idx: i32) {
+remove_album_art_entry_from_cache :: proc(cache: ^Album_Art_Cache, entry_idx: i32) {
     entry := cache.entries[entry_idx]
     if entry == nil do return
 
@@ -1422,7 +1435,7 @@ remove_entry_from_cache :: proc(cache: ^Album_Art_Cache, entry_idx: i32) {
 
 // Clears Album cover cache entirely
 @(private = "file")
-clear_cache :: proc(cache: ^Album_Art_Cache) {
+clear_album_art_cache :: proc(cache: ^Album_Art_Cache) {
     for &e in cache.entries {
         if e == nil do continue
         rl.UnloadTexture(e.texture)

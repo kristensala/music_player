@@ -1,18 +1,20 @@
 # TODO
-- [ ] in artist list list all artits albums
+- [ ] scroll track
+- [ ] volume
 - [ ] playlist creation ({LIBRARY_PATH}/.mppl/mppl0 etc)
 - [ ] What happens if user does not have libsystemd-dev installed on their machine
-- [x] Taglib: WAV file support
 - [ ] Taglib: text encoding bugs
 - [ ] Add tracks as favorite (part of playlist support)
 - [ ] Unix domain socket (IPC) for playback control or dbus MPRIS
 - [ ] Horizontal scrolling
 - [ ] Better search (Damerau-Levenshtein distance?)
-- [ ] Keyboard arrow keys navigation
 - [ ] Delete command palette input while holding the backspace (Currently you have to tap it)
 - [ ] Overwrite libary path in config file
-- [ ] Speed up cold start on Windows (scanning the library path painfully slow atm. Linux seems fine)
-- [ ] Create a custom binary index file form scanned tracks
+- [x] Keyboard arrow keys navigation
+- [x] Speed up cold start on Windows (scanning the library path painfully slow atm. Linux seems fine)
+- [x] Create a custom binary index file form scanned tracks
+- [x] Taglib: WAV file support
+- [x] in artist list list all artits albums
 - [x] BUG: stop scroll earlier. Currently the calculated start value is too big and allows the scroll bar to go out of the main panel 
 - [x] Search (@note: simple search is done)
 - [x] Command Palette for settings etc

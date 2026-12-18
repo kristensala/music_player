@@ -96,6 +96,7 @@ draw_player :: proc(app_state: ^App_State) {
                 f32(rl.GetScreenWidth() - 100),
                 10)
         }
+
     }
 }
 
@@ -438,7 +439,7 @@ draw_side_panel :: proc(app_state: ^App_State) {
 
         rl.DrawTextEx(
             app_state.fonts[FONT_20],
-            "Music",
+            fmt.ctprintf("Music (%i)", app_state.track_count),
             {app_state.side_panel.rect.x + 20, txt_y},
             FONT_20,
             0,

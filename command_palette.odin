@@ -29,7 +29,7 @@ Command_Palette :: struct {
 
 // word as a token, instead char as a token
 // compares how many words(not chars) you have to rearrange/insert/delete to get the result
-token_level_dl :: proc(s1: []string, s2: []string) -> int {
+word_level_dl :: proc(s1: []string, s2: []string) -> int {
     rows := len(s1) + 1
     cols := len(s2) + 1
 
@@ -99,7 +99,7 @@ similarity :: proc(s1: string, s2: string) -> f64 {
     if len(s1) == len(s2) {
         s1_tokens := strings.fields(s1, context.temp_allocator)
         s2_tokens := strings.fields(s2, context.temp_allocator)
-        token_level_distance = 1.0 - f64(token_level_dl(s1_tokens, s2_tokens)) / f64(x)
+        token_level_distance = 1.0 - f64(word_level_dl(s1_tokens, s2_tokens)) / f64(x)
     }
 
     rune_level_distance := 1.0 - f64(measure_string_distance(s1, s2)) / f64(x)
