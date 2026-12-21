@@ -1,0 +1,3 @@
+[submodule "ogui"]
+	path = ogui
+	url = https://github.com/kristensala/ogui.git
