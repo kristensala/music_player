@@ -19,7 +19,7 @@ FOOTER_HEIGHT :: 20
 PLAYER_CONTROLS_HEIGHT :: 130
 COMMAND_PALETTE_WIDTH :: 700
 
-LIST_VIEW_ROW_HEIGHT :: 30
+LIST_VIEW_ROW_HEIGHT :: 27
 
 DARK_GRAY :: og.Color{ 29, 29, 29, 1 }
 LESS_DARK_GRAY :: og.Color{ 50, 50, 50, 1 }
@@ -27,11 +27,6 @@ BG_COLOR :: DARK_GRAY
 ACCENT_COLOR :: og.Color{229,148,0, 1}
 LIGHT_GRAY :: og.Color{ 100, 100, 100, 1 }
 TEXT_COLOR :: og.Color{ 200, 200, 200, 1}
-
-Album_Key :: struct {
-    artist: string,
-    album_title: string
-}
 
 Track :: struct {
     title: string,
@@ -62,7 +57,7 @@ Button :: struct {
     bounds: og.Rect,
 
     label: string,
-    label_width_px: f32
+    label_width_px: f32   // String width in pixels
 }
 
 Sidebar :: struct {
@@ -80,7 +75,7 @@ Resizeable_Element :: union {
 }
 
 Row_Type :: enum {
-    Dummy,
+    Dummy,  // Empty row to fill the space in a list view and keep rows the same height
     Album,
     Track,
 }
@@ -108,7 +103,6 @@ List_View :: struct {
 
     rebuild_rows: bool,
     data: [dynamic]Row,
-    is_last_row_visible: bool,
 
     hovered_row_idx: i32,
     selected_row_idx: i32
@@ -156,15 +150,15 @@ s: ^App_State
 main :: proc() {
     window, ok := og.init({.VIDEO},
         "MusicPlayerV2",
-        1000,
-        500,
+        2000,
+        1500,
         {.RESIZABLE})
 
     ensure(ok)
     defer og.unload()
 
     s = new(App_State)
-    s.font_size = 16
+    s.font_size = 15
     s.library_path = "/home/salakris/Music"
 
 
@@ -298,7 +292,7 @@ main :: proc() {
         free_all(context.temp_allocator)
     }
 
-    destroy()
+    shutdown()
 }
 
 rebuild_rows :: proc() {
@@ -501,8 +495,19 @@ create_albums :: proc() {
     }
 }
 
-destroy :: proc() {
+shutdown :: proc() {
+    delete(s.list_view.data)
+
+    for a in s.artists {
+        delete(a.albums)
+    }
+
+    for a in s.albums {
+        //delete(a.cover_art_path)
+        delete(a.tracks)
+    }
     delete(s.albums)
+
     for t in s.tracks {
         delete(t.title)
         delete(t.artist)
@@ -512,6 +517,10 @@ destroy :: proc() {
         delete(t.file_name)
     }
     delete(s.tracks)
+
+    free(s)
+    s^ = {}
+
 }
 
 on_key_down :: proc(e: sdl.Event) {
@@ -624,20 +633,21 @@ list_view_render :: proc() {
             text_x := row.bounds.x + 10
 
             // hover highlight
+            text_color := TEXT_COLOR
             if i32(i) == s.list_view.hovered_row_idx {
                 og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, og.ORANGE)
-            }
+                text_color = og.BLACK
+            } 
 
-            og.draw_text(row.track.title, {text_x, text_y}, TEXT_COLOR, &s.default_font)
-            og.draw_text(row.track.artist, {text_x + 500, text_y}, TEXT_COLOR, &s.default_font)
-            og.draw_text(row.track.album_title, {text_x + 1000, text_y}, TEXT_COLOR, &s.default_font)
+            og.draw_text(row.track.title, {text_x, text_y}, text_color, &s.default_font)
+            og.draw_text(row.track.artist, {text_x + 500, text_y}, text_color, &s.default_font)
+            og.draw_text(row.track.album_title, {text_x + 1000, text_y}, text_color, &s.default_font)
         }
 
 
         if row.type == .Dummy {
             og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, BG_COLOR)
         }
-        //pos_y += LIST_VIEW_ROW_HEIGHT
     }
 
     scissor_end()
@@ -645,6 +655,7 @@ list_view_render :: proc() {
 
 command_palette_render :: proc() {
     element := s.command_palette
+    assert(element.is_open, "This should not render if is_open is false")
 
     // Draw the border
     border_width : f32 = 1
@@ -705,7 +716,7 @@ sidebar_render :: proc() {
         pos_y : f32 = 70
         for a in s.artists {
             og.draw_text(a.name, {20, pos_y}, TEXT_COLOR, &s.default_font)
-            pos_y += 30
+            pos_y += LIST_VIEW_ROW_HEIGHT
         }
     }
 
@@ -781,7 +792,7 @@ draw_track_list_view :: proc() {
 // Resize or reposition elements based on window size
 layout_compute :: proc(is_init: bool = false) {
     // Update command_palette position
-    cp_height := 0.85 * f32(s.window_height) // 85% of the window height
+    cp_height := 0.75 * f32(s.window_height) // 85% of the window height
     pos_x := f32(s.window_width/2) - COMMAND_PALETTE_WIDTH/2
     pos_y := f32(s.window_height/2) - cp_height/2
     s.command_palette.bounds = og.Rect{pos_x, pos_y, COMMAND_PALETTE_WIDTH, cp_height}
