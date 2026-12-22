@@ -159,7 +159,8 @@ main :: proc() {
 
     s = new(App_State)
     s.font_size = 15
-    s.library_path = "/home/salakris/Music"
+    //s.library_path = "/home/salakris/Music"
+    s.library_path = "D:\\Music"
 
 
     s.default_font, ok = og.load_font("./assets/Inter-Medium.ttf", s.font_size)
@@ -167,7 +168,10 @@ main :: proc() {
 
     gl.Enable(gl.SCISSOR_TEST);
     // vsync enabled
-    sdl.GL_SetSwapInterval(1)
+    enabled := sdl.GL_SetSwapInterval(1)
+    if !enabled {
+        fmt.eprintln("Vsync not enabled: ", sdl.GetError())
+    }
 
     s.window_width, s.window_height = og.update_projection()
     layout_compute(true)
@@ -186,6 +190,7 @@ main :: proc() {
     s.running = true
     main_loop: for s.running {
         event: sdl.Event
+        // @todo: what about WaitEvent
         for sdl.PollEvent(&event) {
             #partial switch event.type {
             case .QUIT:
@@ -208,7 +213,7 @@ main :: proc() {
                 down := event.wheel.y == -1
                 // Mouse is in list view
                 if sdl.PointInRectFloat({x, y}, s.list_view.bounds) {
-                    if down {
+                    if down && len(s.list_view.data) > 0 {
                         last_row := s.list_view.data[len(s.list_view.data)-1]
                         actual_y := get_list_view_row_actual_y(last_row)
                         if actual_y < s.list_view.bounds.h {
@@ -219,7 +224,7 @@ main :: proc() {
                         s.list_view.scroll_offset_idx += 5
                         s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
                     }
-                    if up {
+                    if up && len(s.list_view.data) > 0 {
                         res := s.list_view.scroll_offset_idx - 5
                         if res >= 0 {
                             s.list_view.scroll_offset_idx -= 5
@@ -496,31 +501,31 @@ create_albums :: proc() {
 }
 
 shutdown :: proc() {
-    delete(s.list_view.data)
+    if len(s.tracks) > 0 {
+        delete(s.list_view.data)
 
-    for a in s.artists {
-        delete(a.albums)
-    }
+        for a in s.artists {
+            delete(a.albums)
+        }
 
-    for a in s.albums {
-        //delete(a.cover_art_path)
-        delete(a.tracks)
-    }
-    delete(s.albums)
+        for a in s.albums {
+            //delete(a.cover_art_path)
+            delete(a.tracks)
+        }
+        delete(s.albums)
 
-    for t in s.tracks {
-        delete(t.title)
-        delete(t.artist)
-        delete(t.album_artist)
-        delete(t.album_title)
-        delete(t.file_path)
-        delete(t.file_name)
+        for t in s.tracks {
+            delete(t.title)
+            delete(t.artist)
+            delete(t.album_artist)
+            delete(t.album_title)
+            delete(t.file_path)
+            delete(t.file_name)
+        }
+        delete(s.tracks)
     }
-    delete(s.tracks)
 
     free(s)
-    s^ = {}
-
 }
 
 on_key_down :: proc(e: sdl.Event) {
@@ -609,6 +614,8 @@ list_view_render :: proc() {
 
     pos_y : f32 = 0
 
+    og.text_batch_begin(&s.default_font)
+
     for row, i in s.list_view.data[s.list_view.scroll_offset_idx:] {
         pos_y = get_list_view_row_actual_y(row)
 
@@ -618,7 +625,8 @@ list_view_render :: proc() {
             text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
             text_x := row.bounds.x + 10
 
-            og.draw_text(row.album.title, {text_x, text_y}, ACCENT_COLOR, &s.default_font)
+            //og.draw_text(row.album.title, {text_x, text_y}, ACCENT_COLOR, &s.default_font)
+            og.text_batch_add(&s.default_font, row.album.title, {text_x, text_y}, ACCENT_COLOR)
 
             line_x := text_x + row.album.title_length_px + 5
             og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x, 2}, LIGHT_GRAY)
@@ -639,9 +647,9 @@ list_view_render :: proc() {
                 text_color = og.BLACK
             } 
 
-            og.draw_text(row.track.title, {text_x, text_y}, text_color, &s.default_font)
-            og.draw_text(row.track.artist, {text_x + 500, text_y}, text_color, &s.default_font)
-            og.draw_text(row.track.album_title, {text_x + 1000, text_y}, text_color, &s.default_font)
+            og.text_batch_add(&s.default_font, row.track.title, {text_x, text_y}, text_color)
+            og.text_batch_add(&s.default_font, row.track.artist, {text_x + 500, text_y}, text_color)
+            og.text_batch_add(&s.default_font, row.track.album_title, {text_x + 1000, text_y}, text_color)
         }
 
 
@@ -649,6 +657,7 @@ list_view_render :: proc() {
             og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, BG_COLOR)
         }
     }
+    og.text_batch_draw(&s.default_font)
 
     scissor_end()
 }
