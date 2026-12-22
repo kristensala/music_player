@@ -162,20 +162,23 @@ main :: proc() {
     ensure(ok)
     defer og.unload()
 
+    og.set_fps(60)
+
     s = new(App_State)
     s.font_size = 15
-    //s.library_path = "/home/salakris/Music"
-    s.library_path = "D:\\Music"
+    s.library_path = "/home/salakris/Music"
+    //s.library_path = "D:\\Music"
 
 
     s.default_font, ok = og.load_font("./assets/Inter-Medium.ttf", s.font_size)
     defer og.unload_font(&s.default_font)
 
     gl.Enable(gl.SCISSOR_TEST);
-    // vsync enabled
-    enabled := sdl.GL_SetSwapInterval(0)
-    if !enabled {
-        fmt.eprintln("Vsync not enabled: ", sdl.GetError())
+
+    // Disable vsync
+    set := sdl.GL_SetSwapInterval(0)
+    if !set {
+        fmt.eprintln("Set swap interval failed: ", sdl.GetError())
     }
 
     s.window_width, s.window_height = og.update_projection()
@@ -307,13 +310,8 @@ main :: proc() {
 
         render()
 
-        sdl.GL_SwapWindow(window)
+        og.swap_window(window, start_ns)
         free_all(context.temp_allocator)
-
-        elapsed_ns := sdl.GetTicksNS() - start_ns
-        if elapsed_ns < frame_ns {
-            sdl.DelayNS(frame_ns - elapsed_ns)
-        }
     }
 
     shutdown()
