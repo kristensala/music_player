@@ -168,7 +168,7 @@ main :: proc() {
 
     gl.Enable(gl.SCISSOR_TEST);
     // vsync enabled
-    enabled := sdl.GL_SetSwapInterval(1)
+    enabled := sdl.GL_SetSwapInterval(0)
     if !enabled {
         fmt.eprintln("Vsync not enabled: ", sdl.GetError())
     }
@@ -187,8 +187,16 @@ main :: proc() {
     create_albums()
     create_artists()
 
+    frames: i32
+    fps_start: u64
+
+    frame_ns :: 16_666_667 // 1 second / 60 frames
+
+
     s.running = true
     main_loop: for s.running {
+        start_ns := sdl.GetTicksNS()
+
         event: sdl.Event
         // @todo: what about WaitEvent
         for sdl.PollEvent(&event) {
@@ -288,13 +296,17 @@ main :: proc() {
         update()
 
         gl.ClearColor(BG_COLOR.r/255, BG_COLOR.g/255, BG_COLOR.b/255, 1)
-        gl.Clear(gl.COLOR_BUFFER_BIT)
+        gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 
         render()
 
         sdl.GL_SwapWindow(window)
-
         free_all(context.temp_allocator)
+
+        elapsed_ns := sdl.GetTicksNS() - start_ns
+        if elapsed_ns < frame_ns {
+            sdl.DelayNS(frame_ns - elapsed_ns)
+        }
     }
 
     shutdown()
@@ -625,7 +637,6 @@ list_view_render :: proc() {
             text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
             text_x := row.bounds.x + 10
 
-            //og.draw_text(row.album.title, {text_x, text_y}, ACCENT_COLOR, &s.default_font)
             og.text_batch_add(&s.default_font, row.album.title, {text_x, text_y}, ACCENT_COLOR)
 
             line_x := text_x + row.album.title_length_px + 5
