@@ -12,6 +12,13 @@ import tl "taglib"
 import sdl "vendor:sdl3"
 import gl "vendor:OpenGL"
 
+PLAY_ICON :: #load("assets/play.png")
+PAUSE_ICON :: #load("assets/pause.png")
+SHUFFLE_ICON :: #load("assets/shuffle.png")
+REPEAT_ICON :: #load("assets/repeat.png")
+FORWARD_ICON :: #load("assets/forward-step.png")
+BACKWARD_ICON :: #load("assets/backward-step.png")
+
 ALBUM_COVER_ART_SIZE :: 200
 
 SIDE_PANEL_WIDTH :: 300
@@ -117,11 +124,32 @@ Artist_List_Item :: struct {
     albums: [dynamic]^Album
 }
 
+Player_Controls_Panel :: struct {
+    bounds: og.Rect,
+
+    play_pause_btn: og.Rect,
+    next_track_btn: og.Rect,
+    previous_track_btn: og.Rect,
+    shuffle_btn: og.Rect,
+    repeat_btn: og.Rect,
+}
+
+Asset :: struct {
+    play_icon_texture: og.Texture,
+    pause_icon_texture: og.Texture,
+    shuffle_icon_texture: og.Texture,
+    repeat_icon_texture: og.Texture,
+    forward_icon_texture: og.Texture,
+    backward_icon_texture: og.Texture,
+}
+
 App_State :: struct {
     running: bool,
 
     window_width: i32,
     window_height: i32,
+
+    asset: Asset,
 
     font_size: f32,
     default_font: og.Font,
@@ -135,7 +163,7 @@ App_State :: struct {
     window_header: Window_Header,
     sidebar: Sidebar,
     list_view: List_View,
-    player_controls_panel: og.Rect,
+    player_controls_panel: Player_Controls_Panel,
     footer: og.Rect,
 
     /* Built on startup; After that do not modify */
@@ -169,6 +197,7 @@ main :: proc() {
     s.library_path = "/home/salakris/Music"
     //s.library_path = "D:\\Music"
 
+    load_assets()
 
     s.default_font, ok = og.load_font("./assets/Inter-Medium.ttf", s.font_size)
     defer og.unload_font(&s.default_font)
@@ -197,11 +226,12 @@ main :: proc() {
         return
     }
 
-    scan_for_tracks(s.library_path)
-    create_albums()
-    create_artists()
-
-    frame_ns :: 16_666_667 // 1 second / 60 frames
+    // Init library
+    {
+        scan_for_tracks(s.library_path)
+        create_albums()
+        create_artists()
+    }
 
     s.running = true
     main_loop: for s.running {
@@ -213,7 +243,7 @@ main :: proc() {
             #partial switch event.type {
             case .QUIT:
                 s.running = false
-                break
+                break main_loop
             case .WINDOW_RESIZED:
             case .WINDOW_PIXEL_SIZE_CHANGED:
                 w, h := og.update_projection()
@@ -315,6 +345,32 @@ main :: proc() {
     }
 
     shutdown()
+}
+
+load_assets :: proc() {
+    texture, texture_loaded := og.load_texture_from_memory(raw_data(PLAY_ICON), i32(len(PLAY_ICON)), {30, 30})
+    assert(texture_loaded)
+    s.asset.play_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(PAUSE_ICON), i32(len(PAUSE_ICON)), {30, 30})
+    assert(texture_loaded)
+    s.asset.pause_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(SHUFFLE_ICON), i32(len(SHUFFLE_ICON)), {30, 30})
+    assert(texture_loaded)
+    s.asset.shuffle_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_ICON), i32(len(REPEAT_ICON)), {30, 30})
+    assert(texture_loaded)
+    s.asset.repeat_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(BACKWARD_ICON), i32(len(BACKWARD_ICON)), {30, 30})
+    assert(texture_loaded)
+    s.asset.backward_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(FORWARD_ICON), i32(len(FORWARD_ICON)), {30, 30})
+    assert(texture_loaded)
+    s.asset.forward_icon_texture = texture
 }
 
 window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> sdl.HitTestResult {
@@ -544,6 +600,13 @@ create_albums :: proc() {
 }
 
 shutdown :: proc() {
+    og.destroy_texture(&s.asset.play_icon_texture)
+    og.destroy_texture(&s.asset.pause_icon_texture)
+    og.destroy_texture(&s.asset.forward_icon_texture)
+    og.destroy_texture(&s.asset.backward_icon_texture)
+    og.destroy_texture(&s.asset.shuffle_icon_texture)
+    og.destroy_texture(&s.asset.repeat_icon_texture)
+
     if len(s.tracks) > 0 {
         delete(s.list_view.data)
 
@@ -650,7 +713,7 @@ get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
 }
 
 header_render :: proc() {
-    og.draw_rect_ex(s.window_header.bounds, og.BLACK)
+    og.draw_rect_ex(s.window_header.bounds, TEXT_COLOR)
 }
 
 list_view_render :: proc() {
@@ -788,29 +851,71 @@ center_text_y :: proc(b: og.Rect) -> f32 {
 
 player_controls_render :: proc() {
     e := s.player_controls_panel
-    og.draw_rect_ex(e, BG_COLOR)
+    og.draw_rect_ex(e.bounds, BG_COLOR)
+
 
     // draw line
     line_width :: 2
     line := og.Rect{
-        e.x,
-        e.y,
-        e.w,
+        e.bounds.x,
+        e.bounds.y,
+        e.bounds.w,
         line_width
     }
     og.draw_rect_ex(line, LIGHT_GRAY)
 
-
-
     //controls
     {
-        play_pause := og.Rect{
-            e.x + f32(s.window_width / 2) - 25,
-            e.y + 15,
-            50,
-            50
+        aw := s.asset.play_icon_texture.width
+        ah := s.asset.play_icon_texture.height
+        e.play_pause_btn = og.Rect{
+            e.bounds.x + f32(s.window_width / 2) - aw/2,
+            e.bounds.y + 30,
+            aw,
+            ah
         }
-        og.draw_rect_ex(play_pause, og.WHITE, {100,100,100,100})
+
+        og.draw_texture(s.asset.play_icon_texture, e.play_pause_btn)
+
+        aw = s.asset.backward_icon_texture.width
+        ah = s.asset.backward_icon_texture.height
+        e.previous_track_btn = og.Rect{
+            e.play_pause_btn.x - aw/2 - 30,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.backward_icon_texture, e.previous_track_btn)
+
+        aw = s.asset.forward_icon_texture.width
+        ah = s.asset.forward_icon_texture.height
+        e.next_track_btn = og.Rect{
+            e.play_pause_btn.x + aw/2 + 30,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.forward_icon_texture, e.next_track_btn)
+
+        aw = s.asset.shuffle_icon_texture.width
+        ah = s.asset.shuffle_icon_texture.height
+        e.shuffle_btn = og.Rect{
+            e.play_pause_btn.x - aw/2 - 3*25,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.shuffle_icon_texture, e.shuffle_btn)
+
+        aw = s.asset.repeat_icon_texture.width
+        ah = s.asset.repeat_icon_texture.height
+        e.repeat_btn = og.Rect{
+            e.play_pause_btn.x + aw/2 + 3*25,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
 
     }
 
@@ -818,8 +923,8 @@ player_controls_render :: proc() {
     // draw progress bar for music
     progress_bar_w := f32(s.window_width) * 0.5
     progress_bar := og.Rect{
-        e.x + (progress_bar_w / 2),
-        e.y + 80,
+        e.bounds.x + (progress_bar_w / 2),
+        e.bounds.y + 80,
         progress_bar_w,
         3
     }
@@ -849,7 +954,7 @@ layout_compute :: proc(is_init: bool = false) {
     s.window_header.bounds = og.Rect{0, 0, f32(s.window_width), 30}
 
     s.footer = og.Rect{0, f32(s.window_height - FOOTER_HEIGHT), f32(s.window_width), f32(FOOTER_HEIGHT)}
-    s.player_controls_panel = og.Rect{
+    s.player_controls_panel.bounds = og.Rect{
         0,
         f32(s.window_height - PLAYER_CONTROLS_HEIGHT) - s.footer.h,
         f32(s.window_width),
@@ -861,15 +966,15 @@ layout_compute :: proc(is_init: bool = false) {
         0,
         s.window_header.bounds.h,
         f32(sidebar_w),
-        f32(s.player_controls_panel.y) - s.window_header.bounds.h
+        f32(s.player_controls_panel.bounds.y) - s.window_header.bounds.h
     }
-    s.sidebar.resize_trigger_bounds = og.Rect{ s.sidebar.bounds.w, 0, 20, s.sidebar.bounds.h }
+    s.sidebar.resize_trigger_bounds = og.Rect{ s.sidebar.bounds.w - 10, 0, 20, s.sidebar.bounds.h }
 
     s.list_view.bounds = og.Rect{
         s.sidebar.bounds.x + s.sidebar.bounds.w,
         s.window_header.bounds.h,
         f32(s.window_width) - s.sidebar.bounds.w,
-        f32(s.player_controls_panel.y) - s.window_header.bounds.h
+        f32(s.player_controls_panel.bounds.y) - s.window_header.bounds.h
     }
 
     build_list_view()
