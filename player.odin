@@ -60,6 +60,10 @@ Button :: struct {
     label_width_px: f32   // String width in pixels
 }
 
+Window_Header :: struct {
+    bounds: og.Rect
+}
+
 Sidebar :: struct {
     bounds: og.Rect,
     // Invisible bounds to detect when the
@@ -128,6 +132,7 @@ App_State :: struct {
     current_resizing_element: Resizeable_Element,
 
     command_palette: Command_Palette,
+    window_header: Window_Header,
     sidebar: Sidebar,
     list_view: List_View,
     player_controls_panel: og.Rect,
@@ -152,7 +157,7 @@ main :: proc() {
         "MusicPlayerV2",
         2000,
         1500,
-        {.RESIZABLE})
+        {.RESIZABLE, .BORDERLESS})
 
     ensure(ok)
     defer og.unload()
@@ -177,6 +182,12 @@ main :: proc() {
     layout_compute(true)
 
     ew_resize_cursor := sdl.CreateSystemCursor(.EW_RESIZE)
+    defer sdl.DestroyCursor(ew_resize_cursor)
+
+    if ok := sdl.SetWindowHitTest(window, window_hit_test, nil); !ok {
+        fmt.eprintln("Failed to set window hit test: ", sdl.GetError())
+        return
+    }
 
     if ok := sdl.StartTextInput(window); !ok {
         fmt.eprintln("Failed to start text input: ", sdl.GetError())
@@ -187,11 +198,7 @@ main :: proc() {
     create_albums()
     create_artists()
 
-    frames: i32
-    fps_start: u64
-
     frame_ns :: 16_666_667 // 1 second / 60 frames
-
 
     s.running = true
     main_loop: for s.running {
@@ -312,6 +319,32 @@ main :: proc() {
     shutdown()
 }
 
+window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> sdl.HitTestResult {
+    edge :: 8
+    w, h: i32
+    if !sdl.GetWindowSizeInPixels(win, &w, &h) do return .NORMAL
+
+    left   := p.x < edge
+    right  := p.x >= w - edge
+    top    := p.y < edge
+    bottom := p.y >= h - edge
+
+    // 30 header heigth
+    if p.y < 30 do return .DRAGGABLE
+
+    if top && left     do return .RESIZE_TOPLEFT
+    if top && right    do return .RESIZE_TOPRIGHT
+    if bottom && left  do return .RESIZE_BOTTOMLEFT
+    if bottom && right do return .RESIZE_BOTTOMRIGHT
+
+    if left   do return .RESIZE_LEFT
+    if right  do return .RESIZE_RIGHT
+    if top    do return .RESIZE_TOP
+    if bottom do return .RESIZE_BOTTOM
+
+    return .NORMAL
+}
+
 rebuild_rows :: proc() {
     /*offset_in_px := s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
     for &row, i in s.list_view.data {
@@ -324,7 +357,7 @@ build_list_view :: proc() {
     clear(&s.list_view.data)
 
     pos_x := s.sidebar.bounds.x + s.sidebar.bounds.w + 2
-    pos_y := 0
+    pos_y := s.list_view.bounds.y
     for &a, a_idx in s.albums {
         row := Row{
             type = .Album,
@@ -580,11 +613,12 @@ update :: proc() {
 }
 
 render :: proc() {
+    header_render()
     footer_render()
-    player_controls_render()
     sidebar_render()
-
+    player_controls_render()
     list_view_render()
+
 
     if s.command_palette.is_open {
         command_palette_render()
@@ -617,6 +651,10 @@ get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
 
 }
 
+header_render :: proc() {
+    og.draw_rect_ex(s.window_header.bounds, og.BLACK)
+}
+
 list_view_render :: proc() {
     scissor_start(
         i32(s.list_view.bounds.x),
@@ -624,7 +662,7 @@ list_view_render :: proc() {
         i32(s.list_view.bounds.w),
         i32(s.list_view.bounds.h))
 
-    pos_y : f32 = 0
+    pos_y : f32 = s.list_view.bounds.y
 
     og.text_batch_begin(&s.default_font)
 
@@ -712,7 +750,7 @@ sidebar_render :: proc() {
     {
         btn := og.Rect{
             x = 10,
-            y = 10,
+            y = s.sidebar.bounds.y + 10,
             w = 100,
             h = 30
         }
@@ -722,7 +760,7 @@ sidebar_render :: proc() {
 
         btn2 := og.Rect{
             x = 120,
-            y = 10,
+            y = s.sidebar.bounds.y + 10,
             w = 100,
             h = 30
         }
@@ -803,19 +841,14 @@ footer_render :: proc() {
     og.draw_text(fmt.tprintf("Tracks: %i   Albums: %i", len(s.tracks), len(s.albums)), {s.footer.x, s.footer.y}, og.BLACK, &s.default_font)
 }
 
-draw_main_panel :: proc() {
-}
-
-draw_track_list_view :: proc() {
-}
-
 // Resize or reposition elements based on window size
 layout_compute :: proc(is_init: bool = false) {
-    // Update command_palette position
     cp_height := 0.75 * f32(s.window_height) // 85% of the window height
     pos_x := f32(s.window_width/2) - COMMAND_PALETTE_WIDTH/2
     pos_y := f32(s.window_height/2) - cp_height/2
     s.command_palette.bounds = og.Rect{pos_x, pos_y, COMMAND_PALETTE_WIDTH, cp_height}
+
+    s.window_header.bounds = og.Rect{0, 0, f32(s.window_width), 30}
 
     s.footer = og.Rect{0, f32(s.window_height - FOOTER_HEIGHT), f32(s.window_width), f32(FOOTER_HEIGHT)}
     s.player_controls_panel = og.Rect{
@@ -826,14 +859,19 @@ layout_compute :: proc(is_init: bool = false) {
     }
 
     sidebar_w := is_init ? SIDE_PANEL_WIDTH : s.sidebar.bounds.w
-    s.sidebar.bounds = og.Rect{0, 0, f32(sidebar_w), f32(s.player_controls_panel.y)}
+    s.sidebar.bounds = og.Rect{
+        0,
+        s.window_header.bounds.h,
+        f32(sidebar_w),
+        f32(s.player_controls_panel.y) - s.window_header.bounds.h
+    }
     s.sidebar.resize_trigger_bounds = og.Rect{ s.sidebar.bounds.w, 0, 20, s.sidebar.bounds.h }
 
     s.list_view.bounds = og.Rect{
         s.sidebar.bounds.x + s.sidebar.bounds.w,
-        0,
+        s.window_header.bounds.h,
         f32(s.window_width) - s.sidebar.bounds.w,
-        f32(s.player_controls_panel.y)
+        f32(s.player_controls_panel.y) - s.window_header.bounds.h
     }
 
     build_list_view()
