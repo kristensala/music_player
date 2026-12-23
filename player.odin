@@ -19,8 +19,12 @@ REPEAT_ICON :: #load("assets/repeat.png")
 FORWARD_ICON :: #load("assets/forward-step.png")
 BACKWARD_ICON :: #load("assets/backward-step.png")
 
+PLUS_ICON :: #load("assets/square-plus.png")
+MINUS_ICON :: #load("assets/square-minus.png")
+
 ALBUM_COVER_ART_SIZE :: 200
 
+SIDE_PANEL_PADDING_LEFT :: 15
 SIDE_PANEL_WIDTH :: 300
 FOOTER_HEIGHT :: 20
 PLAYER_CONTROLS_HEIGHT :: 130
@@ -34,6 +38,8 @@ BG_COLOR :: DARK_GRAY
 ACCENT_COLOR :: og.Color{229,148,0, 1}
 LIGHT_GRAY :: og.Color{ 100, 100, 100, 1 }
 TEXT_COLOR :: og.Color{ 200, 200, 200, 1}
+
+EXPAND_BTN_SIZE :: 20
 
 Track :: struct {
     title: string,
@@ -120,8 +126,15 @@ List_View :: struct {
 }
 
 Artist_List_Item :: struct {
-    name: string,
-    albums: [dynamic]^Album
+    bounds: og.Rect,
+    text_pos_y: f32,
+
+    artist_name: string,
+    artist_albums: [dynamic]^Album,
+
+    expand_btn: og.Rect,
+    expanded: bool
+
 }
 
 Player_Controls_Panel :: struct {
@@ -141,6 +154,9 @@ Asset :: struct {
     repeat_icon_texture: og.Texture,
     forward_icon_texture: og.Texture,
     backward_icon_texture: og.Texture,
+
+    minus_icon_texture: og.Texture,
+    plus_icon_texture: og.Texture,
 }
 
 App_State :: struct {
@@ -173,8 +189,8 @@ App_State :: struct {
 
     currently_playing_track: ^Track,
 
-    selected_artist_idx: i32,
-    selected_album_idx: i32,
+    selected_artist_idx: Maybe(i32),
+    selected_album_idx: Maybe(i32),
 
 }
 
@@ -230,7 +246,7 @@ main :: proc() {
     {
         scan_for_tracks(s.library_path)
         create_albums()
-        create_artists()
+        create_artist_list_items()
     }
 
     s.running = true
@@ -259,7 +275,8 @@ main :: proc() {
                 x, y := event.wheel.mouse_x, event.wheel.mouse_y
                 up := event.wheel.y == 1
                 down := event.wheel.y == -1
-                // Mouse is in list view
+
+                // Mouse is in track list view
                 if sdl.PointInRectFloat({x, y}, s.list_view.bounds) {
                     if down && len(s.list_view.data) > 0 {
                         last_row := s.list_view.data[len(s.list_view.data)-1]
@@ -291,6 +308,18 @@ main :: proc() {
                     if sdl.PointInRectFloat({event.button.x, event.button.y}, s.list_view.bounds) {
                         if row_idx, ok := get_row_under_cursor({event.button.x, event.button.y}); ok {
                             fmt.println("selected_row: ", s.list_view.data[row_idx+s.list_view.scroll_offset_idx].track)
+                        }
+                    }
+
+                    if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.bounds) {
+                        artist_idx, selected, expanded := get_artist_under_cursor({event.button.x, event.button.y})
+                        if artist_idx >= 0 {
+                            fmt.println(s.artists[artist_idx].artist_name, selected, expanded)
+
+                            if selected {
+                                s.selected_artist_idx = artist_idx
+                                s.list_view.rebuild_rows = true
+                            }
                         }
                     }
 
@@ -371,6 +400,10 @@ load_assets :: proc() {
     texture, texture_loaded = og.load_texture_from_memory(raw_data(FORWARD_ICON), i32(len(FORWARD_ICON)), {30, 30})
     assert(texture_loaded)
     s.asset.forward_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(PLUS_ICON), i32(len(PLUS_ICON)), {20, 20})
+    assert(texture_loaded)
+    s.asset.plus_icon_texture = texture
 }
 
 window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> sdl.HitTestResult {
@@ -400,11 +433,10 @@ window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> s
 }
 
 rebuild_rows :: proc() {
-    /*offset_in_px := s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
-    for &row, i in s.list_view.data {
-        row.bounds.y -= f32(offset_in_px)
-    }*/
+    s.list_view.scroll_offset_idx = 0
+    s.list_view.scroll_offset_in_px = 0
 
+    build_list_view()
 }
 
 build_list_view :: proc() {
@@ -412,7 +444,21 @@ build_list_view :: proc() {
 
     pos_x := s.sidebar.bounds.x + s.sidebar.bounds.w + 2
     pos_y := s.list_view.bounds.y
+
+    // Artist selected
+    filter_by_artist := false
+    selected_artist: Artist_List_Item
+
+    if artist_idx, ok := s.selected_artist_idx.?; ok {
+        selected_artist = s.artists[artist_idx]
+        filter_by_artist = true
+    }
+
     for &a, a_idx in s.albums {
+        if filter_by_artist && selected_artist.artist_name != a.artist {
+            continue
+        }
+
         row := Row{
             type = .Album,
             album = &a,
@@ -533,25 +579,30 @@ create_track :: proc(file_name: string, file_path: string) -> (Track, tl.Error) 
     return track, nil
 }
 
-create_artists :: proc(){
+create_artist_list_items :: proc(){
     tmp_artists: map[string]i32
     defer delete(tmp_artists)
 
+    pos_y : f32 = 100
     for &album in s.albums {
         artist_idx, exists := tmp_artists[album.artist]
         if exists {
             artist := s.artists[artist_idx]
-            append(&artist.albums, &album)
+            append(&artist.artist_albums, &album)
         } else {
             new_item := Artist_List_Item{
-                name = album.artist
+                expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_BTN_SIZE, EXPAND_BTN_SIZE},
+                bounds = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT},
+                artist_name = album.artist
             }
-            append(&new_item.albums, &album)
+
+            append(&new_item.artist_albums, &album)
 
             idx := i32(len(s.artists))
             tmp_artists[album.artist] = idx
 
             append(&s.artists, new_item)
+            pos_y += LIST_VIEW_ROW_HEIGHT
         }
     }
 }
@@ -568,14 +619,17 @@ create_albums :: proc() {
         album_idx, album_exists := tmp_album_map[album_identifier]
         if !album_exists {
             album_idx = i32(len(s.albums))
-            //album_cover := find_album_cover(dir)
+            album_cover, ok := find_album_cover(dir)
+            if !ok {
+                fmt.println("Could not find album cover")
+            }
 
             artist := len(track.album_artist) > 0 ? track.album_artist : track.artist
             album := Album{
                 title = track.album_title,
                 title_length_px = og.measure_text(&s.default_font, track.album_title),
                 artist = artist,
-                //cover_art_path = album_cover,
+                cover_art_path = album_cover,
                 cover_art_cache_entry_idx = -1
             }
             tmp_album_map[album_identifier] = album_idx
@@ -611,7 +665,7 @@ shutdown :: proc() {
         delete(s.list_view.data)
 
         for a in s.artists {
-            delete(a.albums)
+            delete(a.artist_albums)
         }
 
         for a in s.albums {
@@ -667,10 +721,10 @@ main_view_on_key_down :: proc(e: sdl.Event) {
 }
 
 update :: proc() {
-    /*if s.list_view.rebuild_rows {
+    if s.list_view.rebuild_rows {
         rebuild_rows()
         s.list_view.rebuild_rows = false
-    }*/
+    }
 }
 
 render :: proc() {
@@ -691,10 +745,25 @@ get_list_view_row_actual_y :: proc(row: Row) -> f32 {
     return row.bounds.y - f32(s.list_view.scroll_offset_in_px)
 }
 
+get_artist_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, selected: bool, expand: bool) {
+    list := s.artists
+
+    for item, i in list {
+        if sdl.PointInRectFloat(point, item.expand_btn) {
+            return i32(i), false, true
+        }
+
+        if sdl.PointInRectFloat(point, item.bounds) {
+            return i32(i), true, false
+        }
+
+    }
+
+    return -1, false, false
+}
+
 // Return row index
 get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
-    list := s.list_view
-
     row_idx : i32 = -1
 
     for row, i in s.list_view.data[s.list_view.scroll_offset_idx:] {
@@ -832,10 +901,10 @@ sidebar_render :: proc() {
 
     // render artist list
     {
-        pos_y : f32 = 70
         for a in s.artists {
-            og.draw_text(a.name, {20, pos_y}, TEXT_COLOR, &s.default_font)
-            pos_y += LIST_VIEW_ROW_HEIGHT
+            y := center_text_y(a.bounds)
+            og.draw_texture(s.asset.plus_icon_texture, {a.expand_btn.x, y, a.expand_btn.w, a.expand_btn.h})
+            og.draw_text(a.artist_name, {a.bounds.x + 30, y}, TEXT_COLOR, &s.default_font)
         }
     }
 
@@ -980,3 +1049,20 @@ layout_compute :: proc(is_init: bool = false) {
     build_list_view()
 }
 
+// @todo: instead of panic load the default cover and log the error
+@(private = "file")
+find_album_cover :: proc(dir: string) -> (string, bool) {
+    if cover_path, err := filepath.join({dir, "cover.jpg"}, context.temp_allocator); err == nil {
+        if os.exists(cover_path) do return cover_path, true
+    }
+
+    if jpeg_path, err := filepath.join({dir, "cover.jpeg"}, context.temp_allocator); err == nil {
+        if os.exists(jpeg_path) do return jpeg_path, true
+    }
+
+    if png_path, err := filepath.join({dir, "cover.png"}, context.temp_allocator); err == nil {
+        if os.exists(png_path) do return png_path, true
+    }
+
+    return "", false
+}
