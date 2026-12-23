@@ -280,6 +280,12 @@ main :: proc() {
             case .QUIT:
                 s.running = false
                 break main_loop
+            case .WINDOW_FOCUS_LOST:
+                og.set_fps(1)
+                break
+            case .WINDOW_FOCUS_GAINED:
+                og.set_fps(60)
+                break
             case .WINDOW_RESIZED:
             case .WINDOW_PIXEL_SIZE_CHANGED:
                 w, h := og.update_projection()
