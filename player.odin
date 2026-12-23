@@ -12,6 +12,10 @@ import tl "taglib"
 import sdl "vendor:sdl3"
 import gl "vendor:OpenGL"
 
+Album_Idx :: i32
+
+ALBUM_COVER_CACHE_CAP :: 30
+
 PLAY_ICON :: #load("assets/play.png")
 PAUSE_ICON :: #load("assets/pause.png")
 SHUFFLE_ICON :: #load("assets/shuffle.png")
@@ -31,6 +35,7 @@ PLAYER_CONTROLS_HEIGHT :: 130
 COMMAND_PALETTE_WIDTH :: 700
 
 LIST_VIEW_ROW_HEIGHT :: 27
+LIST_VIEW_ITEM_PADDING_LEFT :: ALBUM_COVER_ART_SIZE + 30
 
 DARK_GRAY :: og.Color{ 29, 29, 29, 1 }
 LESS_DARK_GRAY :: og.Color{ 50, 50, 50, 1 }
@@ -100,7 +105,7 @@ Row_Type :: enum {
 Row :: struct {
     type: Row_Type,
     track: ^Track,
-    album: ^Album,
+    album_idx: Album_Idx,
 
     /* Every row has a fixed position in list view */
     pos_y: i32,
@@ -159,8 +164,20 @@ Asset :: struct {
     plus_icon_texture: og.Texture,
 }
 
+Album_Art_Cache :: struct {
+    entries  : [ALBUM_COVER_CACHE_CAP]^Album_Art_Cache_Entry,
+    count    : i32, // cache count
+}
+
+Album_Art_Cache_Entry :: struct {
+    texture      : og.Texture,
+    album_idx    : i32,
+    frame        : u64 // last frame it was rendered
+}
+
 App_State :: struct {
     running: bool,
+    current_frame_rendered: u64,
 
     window_width: i32,
     window_height: i32,
@@ -191,6 +208,9 @@ App_State :: struct {
 
     selected_artist_idx: Maybe(i32),
     selected_album_idx: Maybe(i32),
+
+    album_art_cache: Album_Art_Cache,
+    album_art_load_queue: [dynamic]Album_Idx, // ref album idx
 
 }
 
@@ -305,27 +325,36 @@ main :: proc() {
                 break
             case .MOUSE_BUTTON_DOWN:
                 if event.button.button == sdl.BUTTON_LEFT {
+                    if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.resize_trigger_bounds) {
+                        s.current_resizing_element = &s.sidebar
+                        break
+                    }
+
+                    // When resizing make sure to not select an artist or a track
                     if sdl.PointInRectFloat({event.button.x, event.button.y}, s.list_view.bounds) {
                         if row_idx, ok := get_row_under_cursor({event.button.x, event.button.y}); ok {
                             fmt.println("selected_row: ", s.list_view.data[row_idx+s.list_view.scroll_offset_idx].track)
+                            break
                         }
                     }
 
                     if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.bounds) {
-                        artist_idx, selected, expanded := get_artist_under_cursor({event.button.x, event.button.y})
+                        artist_idx, select, expand := get_artist_under_cursor({event.button.x, event.button.y})
                         if artist_idx >= 0 {
-                            fmt.println(s.artists[artist_idx].artist_name, selected, expanded)
+                            fmt.println(s.artists[artist_idx].artist_name, select, expand)
 
-                            if selected {
+                            if select {
                                 s.selected_artist_idx = artist_idx
                                 s.list_view.rebuild_rows = true
                             }
+                            if expand {
+                                // TODO
+                            }
+
+                            break
                         }
                     }
 
-                    if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.resize_trigger_bounds) {
-                        s.current_resizing_element = &s.sidebar
-                    }
                 }
                 break
             case .MOUSE_BUTTON_UP:
@@ -432,15 +461,14 @@ window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> s
     return .NORMAL
 }
 
-rebuild_rows :: proc() {
-    s.list_view.scroll_offset_idx = 0
-    s.list_view.scroll_offset_in_px = 0
-
-    build_list_view()
-}
-
-build_list_view :: proc() {
+build_list_view :: proc(reset_scroll: bool = false) {
     clear(&s.list_view.data)
+
+    // reset scroll
+    if reset_scroll {
+        s.list_view.scroll_offset_idx = 0
+        s.list_view.scroll_offset_in_px = 0
+    }
 
     pos_x := s.sidebar.bounds.x + s.sidebar.bounds.w + 2
     pos_y := s.list_view.bounds.y
@@ -461,7 +489,8 @@ build_list_view :: proc() {
 
         row := Row{
             type = .Album,
-            album = &a,
+            album_idx = i32(a_idx),
+            //album = &a,
             bounds = og.Rect{
                 pos_x,
                 f32(pos_y),
@@ -474,14 +503,15 @@ build_list_view :: proc() {
 
         start_y := pos_y
 
+        track_pos_x := pos_x + LIST_VIEW_ITEM_PADDING_LEFT
         for t, t_idx in a.tracks {
             row := Row{
                 type = .Track,
                 track = t,
                 bounds = og.Rect{
-                    pos_x,
+                    track_pos_x,
                     f32(pos_y),
-                    f32(s.window_width) - pos_x,
+                    f32(s.window_width) - track_pos_x,
                     LIST_VIEW_ROW_HEIGHT
                 }
             }
@@ -504,7 +534,7 @@ build_list_view :: proc() {
             dummy_row := Row{
                 type = .Dummy,
                 bounds = og.Rect{
-                    pos_x,
+                    track_pos_x,
                     f32(pos_y),
                     f32(s.window_width) - pos_x,
                     LIST_VIEW_ROW_HEIGHT
@@ -629,7 +659,7 @@ create_albums :: proc() {
                 title = track.album_title,
                 title_length_px = og.measure_text(&s.default_font, track.album_title),
                 artist = artist,
-                cover_art_path = album_cover,
+                cover_art_path = strings.clone(album_cover),
                 cover_art_cache_entry_idx = -1
             }
             tmp_album_map[album_identifier] = album_idx
@@ -660,6 +690,14 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.backward_icon_texture)
     og.destroy_texture(&s.asset.shuffle_icon_texture)
     og.destroy_texture(&s.asset.repeat_icon_texture)
+    og.destroy_texture(&s.asset.plus_icon_texture)
+    og.destroy_texture(&s.asset.minus_icon_texture)
+
+    for e in s.album_art_cache.entries {
+        if e == nil do continue
+        og.destroy_texture(&e.texture)
+    }
+    delete(s.album_art_load_queue)
 
     if len(s.tracks) > 0 {
         delete(s.list_view.data)
@@ -669,7 +707,7 @@ shutdown :: proc() {
         }
 
         for a in s.albums {
-            //delete(a.cover_art_path)
+            delete(a.cover_art_path)
             delete(a.tracks)
         }
         delete(s.albums)
@@ -721,8 +759,13 @@ main_view_on_key_down :: proc(e: sdl.Event) {
 }
 
 update :: proc() {
+    s.current_frame_rendered += 1
+
+    invalidate_cache()
+    process_album_art_queue()
+
     if s.list_view.rebuild_rows {
-        rebuild_rows()
+        build_list_view(true)
         s.list_view.rebuild_rows = false
     }
 }
@@ -802,13 +845,21 @@ list_view_render :: proc() {
         if pos_y > s.list_view.bounds.h do break
 
         if row.type == .Album {
+            album := s.albums[row.album_idx]
+
             text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
-            text_x := row.bounds.x + 10
+            start_x := row.bounds.x + 10
 
-            og.text_batch_add(&s.default_font, row.album.title, {text_x, text_y}, ACCENT_COLOR)
+            og.text_batch_add(&s.default_font, album.title, {start_x, text_y}, ACCENT_COLOR)
 
-            line_x := text_x + row.album.title_length_px + 5
+            line_x := start_x + album.title_length_px + 5
             og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x, 2}, LIGHT_GRAY)
+
+
+            cover_texture, found := get_album_cover_texture(row.album_idx)
+            if found {
+                og.draw_texture(cover_texture, {start_x, pos_y + 30, 200, 200})
+            }
         }
 
         if row.type == .Track {
@@ -1065,4 +1116,181 @@ find_album_cover :: proc(dir: string) -> (string, bool) {
     }
 
     return "", false
+}
+
+@(private = "file")
+oldest_cover_art_cache_entry :: proc() -> (cache_entry_idx: i32, cache_entry: ^Album_Art_Cache_Entry) {
+    smallest_frame_count : u64
+    entry_idx: i32
+    e : ^Album_Art_Cache_Entry
+
+    for entry, idx in s.album_art_cache.entries {
+        if idx == 0 {
+            smallest_frame_count = entry.frame
+            entry_idx = i32(idx)
+            e = entry
+            continue
+        }
+
+        if entry.frame < smallest_frame_count {
+            smallest_frame_count = entry.frame
+            entry_idx = i32(idx)
+            e = entry
+        }
+    }
+
+    return entry_idx, e
+}
+
+// Add album cover art into queue
+@(private = "file")
+request_cover_load :: proc(queue: ^[dynamic]Album_Idx, album_idx: i32) {
+    if len(queue) == ALBUM_COVER_CACHE_CAP do return
+
+    is_in_queue := false
+    for item in queue {
+        if item == album_idx {
+            is_in_queue = true
+            return
+        }
+    }
+    if is_in_queue do return
+    append(queue, album_idx)
+}
+
+// Consumes the album art queue
+// If cache is full, gets the oldest cache entry and replaces with the one in queue
+@(private = "file")
+process_album_art_queue :: proc() {
+    for album_idx, idx in s.album_art_load_queue {
+        album := &s.albums[album_idx]
+        fmt.println("Album: ", album)
+
+        if len(album.cover_art_path) > 0 {
+            // cache is full
+            if s.album_art_cache.count >= ALBUM_COVER_CACHE_CAP {
+                cache_entry_idx, oldest_cache_entry := oldest_cover_art_cache_entry()
+
+                cache_entry_album := &s.albums[oldest_cache_entry.album_idx]
+                cache_entry_album.cover_art_cache_entry_idx = -1
+
+                og.destroy_texture(&oldest_cache_entry.texture)
+
+                s.album_art_cache.entries[cache_entry_idx] = nil
+                s.album_art_cache.count -= 1
+                free(oldest_cache_entry)
+
+                texture, ok := og.load_texture(album.cover_art_path, {ALBUM_COVER_ART_SIZE, ALBUM_COVER_ART_SIZE})
+
+                new_cache_entry := new(Album_Art_Cache_Entry)
+                new_cache_entry.album_idx = album_idx
+                new_cache_entry.texture = texture
+                new_cache_entry.frame = s.current_frame_rendered
+
+                s.album_art_cache.entries[cache_entry_idx] = new_cache_entry
+                album.cover_art_cache_entry_idx = cache_entry_idx
+                s.album_art_cache.count += 1
+            } else {
+                texture, ok := og.load_texture(album.cover_art_path, {ALBUM_COVER_ART_SIZE, ALBUM_COVER_ART_SIZE})
+                if !ok {
+                    fmt.println("failed to load texture: ", album_idx)
+                    continue
+                }
+
+                idx := -1
+                for e, i in s.album_art_cache.entries {
+                    // look for the first empty entry
+                    if e == nil {
+                        idx = i
+                    }
+                }
+                if idx >= 0 {
+                    new_cache_entry := new(Album_Art_Cache_Entry)
+                    new_cache_entry.album_idx = album_idx
+                    new_cache_entry.texture = texture
+                    new_cache_entry.frame = s.current_frame_rendered
+
+                    s.album_art_cache.entries[idx] = new_cache_entry
+                    s.album_art_cache.count += 1
+                    album.cover_art_cache_entry_idx = i32(idx)
+                }
+            }
+        }
+    }
+
+    clear(&s.album_art_load_queue)
+}
+
+// Remove stale cache entries
+// If entry has not been accessed in the last 1000 frame, remove it
+@(private = "file")
+invalidate_cache :: proc() {
+    stale_frame_count :: 1000
+
+    entries_to_remove: [dynamic]i32
+    defer delete(entries_to_remove)
+
+    for entry, entry_idx in s.album_art_cache.entries {
+        if entry == nil do continue
+
+        // entry has not been accessed for the last 1000 frames
+        // remove from cache
+        if s.current_frame_rendered - entry.frame > stale_frame_count {
+            append(&entries_to_remove, i32(entry_idx))
+        }
+    }
+
+    for entry_idx_to_remove in entries_to_remove {
+        cache_entry := s.album_art_cache.entries[entry_idx_to_remove]
+        if cache_entry == nil do continue
+
+        album := &s.albums[cache_entry.album_idx]
+        if album == nil do continue
+
+        remove_album_art_entry_from_cache(&s.album_art_cache, entry_idx_to_remove)
+        album.cover_art_cache_entry_idx = -1
+    }
+}
+
+@(private = "file")
+remove_album_art_entry_from_cache :: proc(cache: ^Album_Art_Cache, entry_idx: i32) {
+    entry := cache.entries[entry_idx]
+    if entry == nil do return
+
+    og.destroy_texture(&entry.texture)
+    free(entry)
+    cache.entries[entry_idx] = nil
+    cache.count -= 1
+
+    assert(cache.count >= 0)
+}
+
+// Clears Album cover cache entirely
+@(private = "file")
+clear_album_art_cache :: proc(cache: ^Album_Art_Cache) {
+    for &e in cache.entries {
+        if e == nil do continue
+        og.destroy_texture(&e.texture)
+        //rl.UnloadTexture(e.texture)
+        e = nil
+        free(e)
+    }
+    cache.count = 0
+}
+
+get_album_cover_texture :: proc(album_idx: Album_Idx) -> (txr: og.Texture, found: bool)  {
+    album := s.albums[album_idx]
+    if album.cover_art_cache_entry_idx >= 0 {
+        cache_entry := s.album_art_cache.entries[album.cover_art_cache_entry_idx]
+        cache_entry.frame = s.current_frame_rendered
+        return cache_entry.texture, true
+    } else {
+        if len(album.cover_art_path) > 0 {
+            request_cover_load(&s.album_art_load_queue, album_idx)
+            return {}, false
+        } else {
+            return {}, false
+        }
+    }
+    return {}, false
 }
