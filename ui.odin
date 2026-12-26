@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 
 import gl "vendor:OpenGL"
+import ma "vendor:miniaudio"
 import og "ogui"
 
 draw :: proc() {
@@ -81,7 +82,7 @@ draw_player_controls :: proc() {
     }
     og.draw_rect_ex(line, LIGHT_GRAY)
 
-    //controls
+    // controls
     {
         aw := s.asset.play_icon_texture.width
         ah := s.asset.play_icon_texture.height
@@ -91,8 +92,11 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-
-        og.draw_texture(s.asset.play_icon_texture, e.play_pause_btn)
+        if s.audio_state == .Playing {
+            og.draw_texture(s.asset.pause_icon_texture, e.play_pause_btn)
+        } else {
+            og.draw_texture(s.asset.play_icon_texture, e.play_pause_btn)
+        }
 
         aw = s.asset.backward_icon_texture.width
         ah = s.asset.backward_icon_texture.height
@@ -136,12 +140,19 @@ draw_player_controls :: proc() {
 
     }
 
-    pb := s.player_controls_panel.progress_bar
-    og.draw_rect_ex(pb, LIGHT_GRAY, {10,10,10,10})
+    // Progress bar
+    {
+        pb := s.player_controls_panel.progress_bar
+        og.draw_rect_ex(pb, LIGHT_GRAY, {10,10,10,10})
 
-    // TODO update the dot postition
-    dot := og.Rect{pb.x, pb.y - (5-1.5), 10, 10}
-    og.draw_rect_ex(dot, ACCENT_COLOR, {10,10,10,10})
+        cursor: f32 = 0
+        ma.sound_get_cursor_in_seconds(s.ma_sound, &cursor)
+
+        dot_x := cursor * pb.w / s.ma_sound_length_in_seconds
+        dot := og.Rect{pb.x + dot_x, pb.y - (5-1.5), 10, 10}
+        og.draw_rect_ex({pb.x, pb.y, dot_x, pb.h}, ACCENT_COLOR, {10,10,10,10})
+        og.draw_rect_ex(dot, ACCENT_COLOR, {10,10,10,10})
+    }
 
     draw_currently_playing_track()
 }
@@ -163,48 +174,55 @@ draw_track_list :: proc() {
                 pos_y = get_list_view_row_actual_y(row)
                 if pos_y > s.list_view.bounds.h do break
 
-                    if row.type == .Album {
-                        album_track_count = 0
-                        album := s.albums[row.album_idx]
+                // Draw album title row
+                if row.type == .Album {
+                    album_track_count = 0
+                    album := s.albums[row.album_idx]
 
-                        text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
-                        start_x := row.bounds.x + 10
+                    text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
+                    start_x := row.bounds.x + 10
 
-                        og.text_batch_add(&s.default_font, album.title, {start_x, text_y}, ACCENT_COLOR)
+                    og.text_batch_add(&s.default_font, album.title, {start_x, text_y}, ACCENT_COLOR)
 
-                        line_x := start_x + album.title_length_px + 5
-                        og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x, 2}, LIGHT_GRAY)
+                    line_x := start_x + album.title_length_px + 5
+                    og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x, 2}, LIGHT_GRAY)
 
-                        // Draw album cover
-                        cover_texture, found := get_album_cover_texture(row.album_idx)
-                        if found {
-                            og.draw_texture(cover_texture, {start_x, pos_y + 30, ALBUM_COVER_ART_SIZE, ALBUM_COVER_ART_SIZE})
-                        }
-                    }
-
-                    if row.type == .Track {
-                        album_track_count += 1
-                        color := album_track_count % 2 == 0 ? BG_COLOR : LESS_DARK_GRAY
-                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, color)
-
-                        // center text relative to row bounds
-                        text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
-                        text_x := row.bounds.x + 10
-
-                        // hover highlight
-                        text_color := TEXT_COLOR
-                        if i32(i) == s.list_view.hovered_row_idx {
-                            og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, og.ORANGE)
-                            text_color = og.BLACK
-                        } 
-
-                        og.text_batch_add(&s.default_font, row.track.title, {text_x, text_y}, text_color, 450)
-                        og.text_batch_add(&s.default_font, row.track.artist, {text_x + 500, text_y}, text_color, 450)
-                        og.text_batch_add(&s.default_font, row.track.album_title, {text_x + 1000, text_y}, text_color, 450)
+                    // Draw album cover
+                    cover_texture, found := get_album_cover_texture(row.album_idx)
+                    if found {
+                        og.draw_texture(cover_texture, {start_x, pos_y + 30, ALBUM_COVER_ART_SIZE, ALBUM_COVER_ART_SIZE})
                     }
                 }
+
+                // Draw track row
+                if row.type == .Track {
+                    album_track_count += 1
+                    color := album_track_count % 2 == 0 ? BG_COLOR : LESS_DARK_GRAY
+                    og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, color)
+
+                    // center text relative to row bounds
+                    text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
+                    text_x := row.bounds.x + 10
+
+                    // Highlight currently playing track
+                    text_color := TEXT_COLOR
+                    if row.track == s.currently_playing_track {
+                        text_color = og.ORANGE
+                    }
+
+                    // hover highlight
+                    if i32(i) == s.list_view.hovered_row_idx {
+                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, og.ORANGE)
+                        text_color = og.BLACK
+                    } 
+
+                    og.text_batch_add(&s.default_font, row.track.title, {text_x, text_y}, text_color, 450)
+                    og.text_batch_add(&s.default_font, row.track.artist, {text_x + 500, text_y}, text_color, 450)
+                    og.text_batch_add(&s.default_font, row.track.album_title, {text_x + 1000, text_y}, text_color, 450)
+                }
             }
-            og.text_batch_draw(&s.default_font)
+        }
+        og.text_batch_draw(&s.default_font)
 
     }
     scissor_end()

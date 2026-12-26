@@ -11,6 +11,7 @@ import og "ogui"
 import tl "taglib"
 import sdl "vendor:sdl3"
 import gl "vendor:OpenGL"
+import ma "vendor:miniaudio"
 
 
 PLAY_ICON :: #load("assets/play.png")
@@ -58,7 +59,7 @@ Track :: struct {
     file_name: string,
 }
 
-Playback :: enum {
+Audio_State :: enum {
     Stopped,
     Paused,
     Playing
@@ -128,6 +129,12 @@ Row :: struct {
     /* Every row has a fixed position in list view */
     pos_y: i32,
     bounds: og.Rect,
+}
+
+Playback_Mode :: enum {
+    Normal,
+    Repeat_Queue,
+    Repeat_One,
 }
 
 List_View :: struct {
@@ -206,7 +213,8 @@ App_State :: struct {
     window_width: i32,
     window_height: i32,
 
-    playback: Playback,
+    audio_state: Audio_State,
+    playback_mode: Playback_Mode,
     asset: Asset,
     cursor: ^sdl.Cursor,
 
@@ -230,7 +238,10 @@ App_State :: struct {
     tracks: [dynamic]Track,
     albums: [dynamic]Album,
     artists: [dynamic]Artist_List_Item,
+
     track_queue: [dynamic]^Track,
+    is_track_queue_shuffeled: bool,
+    current_position_in_track_queue : Maybe(i32),
 
     currently_playing_track: ^Track,
 
@@ -240,6 +251,9 @@ App_State :: struct {
     album_art_cache: Album_Art_Cache,
     album_art_load_queue: [dynamic]Album_Idx, // ref album idx
 
+    ma_engine: ma.engine,
+    ma_sound: ^ma.sound,
+    ma_sound_length_in_seconds: f32,
 }
 
 s: ^App_State
@@ -258,6 +272,8 @@ main :: proc() {
 
     s = new(App_State)
     s.font_size = 15
+    s.playback_mode = .Normal
+    s.audio_state = .Stopped
     s.library_path = "/home/salakris/Music"
     //s.library_path = "D:\\Music"
 
@@ -296,7 +312,23 @@ main :: proc() {
 
     layout_create_static()
     layout_compute(true, .FIRST)
+
     build_track_list_view_rows()
+    build_track_queue()
+
+    for t, i in s.track_queue {
+        fmt.println("QUEUE: ", i, t.title)
+    }
+
+    // init audio engine
+    engine_init_result := ma.engine_init(nil, &s.ma_engine)
+    if engine_init_result != .SUCCESS {
+        //log.errorf("Could not init Mini audio engine: %v", engine_init_result)
+        fmt.eprintfln("Could not init Mini audio engine: %v", engine_init_result)
+        ma.engine_uninit(&s.ma_engine)
+        return
+    }
+    defer ma.engine_uninit(&s.ma_engine)
 
     s.running = true
     main_loop: for s.running {
@@ -347,9 +379,6 @@ init_library :: proc() {
     scan_library_path(s.library_path)
     create_albums()
     create_artist_list_items()
-
-    // TODO
-    //build_track_queue()
 }
 
 update :: proc() {
@@ -360,7 +389,17 @@ update :: proc() {
 
     if s.list_view.rebuild_rows {
         build_track_list_view_rows(true)
+        build_track_queue()
+
         s.list_view.rebuild_rows = false
+    }
+
+    if ma.sound_at_end(s.ma_sound) {
+        if s.playback_mode == .Normal || s.playback_mode == .Repeat_Queue {
+            play_next_track_in_queue()
+        } else if s.playback_mode == .Repeat_One {
+            //player_repeat_one(app_state)
+        }
     }
 }
 
@@ -719,6 +758,75 @@ shutdown :: proc() {
     free(s)
 }
 
+// Queue is build based on rows
+build_track_queue :: proc() {
+    clear(&s.track_queue)
+
+    for &row, row_idx in s.list_view.data {
+        if row.type == .Track {
+            append(&s.track_queue, row.track)
+        }
+    }
+
+    /*if app_state.is_shuffle_play {
+        shuffle_queue(app_state)
+    }*/
+
+}
+
+play_next_track_in_queue :: proc() -> bool {
+    next_track, ok := get_next_track_in_queue()
+    if !ok {
+        reset_playback()
+        return false
+    }
+    ok = play_selected_track(next_track)
+    return ok
+}
+
+find_and_set_current_position_in_queue :: proc() -> bool {
+    assert(len(s.track_queue) > 0)
+
+    if s.currently_playing_track == nil {
+        return false
+    }
+
+    for track, i in s.track_queue {
+        if s.currently_playing_track.file_path == track.file_path {
+            s.current_position_in_track_queue = i32(i)
+            return true
+        }
+    }
+
+    return false
+}
+
+get_next_track_in_queue :: proc() -> (track: ^Track, ok: bool) {
+    if ok = find_and_set_current_position_in_queue(); !ok {
+        return nil, false
+    }
+
+    idx, has_value := s.current_position_in_track_queue.?
+    assert(has_value)
+
+    is_last := i32(len(s.track_queue) - 1) == idx
+    if is_last && s.playback_mode == .Normal {
+        return nil, false
+    }
+
+    next_idx : i32 = 0
+    if is_last && s.playback_mode == .Repeat_Queue {
+        s.current_position_in_track_queue = next_idx
+    } else {
+        next_idx = idx + 1
+        s.current_position_in_track_queue = next_idx
+    }
+
+    track = s.track_queue[next_idx]
+    assert(track != nil)
+
+    return track, true
+}
 
 // Get row.bounds.y when scroll offset is applied
 get_list_view_row_actual_y :: proc(row: Row) -> f32 {
@@ -740,23 +848,6 @@ get_artist_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, selected: bool,
     }
 
     return -1, false, false
-}
-
-handle_artist_selected :: proc(point: sdl.FPoint) {
-    fmt.println("rebuild")
-    artist_idx, select, expand := get_artist_under_cursor(point)
-    if artist_idx == -1 do return
-
-    fmt.println(s.artists[artist_idx].artist_name, select, expand)
-
-    if select {
-        s.selected_artist_idx = artist_idx
-        s.list_view.rebuild_rows = true
-
-    }
-    if expand {
-        // TODO
-    }
 }
 
 // Return row index
@@ -796,7 +887,7 @@ create_button :: proc(label: string) -> Button {
 // Create elements which's size does not change ever
 layout_create_static :: proc() {
     s.sidebar.library_button = create_button("Library")
-    s.sidebar.playlist_button = create_button("Playlist")
+    s.sidebar.playlist_button = create_button("Playlists")
 
     s.context_menu.bounds = og.Rect{0,0, 150, 200}
 
@@ -839,7 +930,7 @@ layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
         s.player_controls_panel.currently_playing_bounds = og.Rect{
             SIDE_PANEL_PADDING_LEFT, 
             pos_y,
-            s.player_controls_panel.progress_bar.x - SIDE_PANEL_PADDING_LEFT,
+            s.player_controls_panel.progress_bar.x - SIDE_PANEL_PADDING_LEFT - 10,
             CURRENTLY_PLAYING_BOUNDS_HEIGHT
         }
     }
@@ -1076,4 +1167,74 @@ get_album_cover_texture :: proc(album_idx: Album_Idx) -> (txr: og.Texture, found
 
 // TODO: use ini file
 write_library_cache :: proc() {
+}
+
+play_selected_track :: proc(selected_track: ^Track) -> bool {
+    if s.ma_sound != nil {
+        ma.sound_uninit(s.ma_sound)
+        s.ma_sound = nil
+    }
+
+    s.ma_sound = new(ma.sound)
+
+    res := init_sound(&s.ma_engine, s.ma_sound, selected_track.file_path)
+    if res != .SUCCESS {
+        reset_playback()
+        /*log.errorf(
+            "ma.sound_init_from_file failed: %v. FilePath: %s", 
+            res, selected_track.file_path
+        )*/
+        return false
+    }
+
+    sound_start_result := ma.sound_start(s.ma_sound)
+    if sound_start_result == .SUCCESS {
+        s.audio_state = .Playing
+        s.currently_playing_track = selected_track
+        ma.sound_get_length_in_seconds(s.ma_sound, &s.ma_sound_length_in_seconds)
+
+        //app_state.trigger_notification = true
+        return true
+    } else {
+        /*log.errorf(
+            "ma.sound_start failed: %v. FilePath: %s", 
+            sound_start_result, selected_track.file_path
+        )*/
+        reset_playback()
+        return false
+    }
+    return false
+}
+
+reset_playback :: proc() {
+    if s.ma_sound != nil {
+        ma.sound_uninit(s.ma_sound)
+    }
+
+    s.ma_sound = nil
+    s.audio_state = .Stopped
+    s.currently_playing_track = nil
+    s.ma_sound_length_in_seconds = 0
+    s.current_position_in_track_queue = nil
+}
+
+init_sound :: proc(ma_engine: ^ma.engine, ma_sound: ^ma.sound, file_path: string) -> ma.result {
+    // @note: windows can't handle special chars in file name
+    when ODIN_OS == .Windows {
+        wide := make([]u16, len(file_path) + 1)
+        defer delete(wide)
+
+        written := utf16.encode_string(wide, utf8_path)
+        wide[written] = 0
+        path_u16: [^]u16 = &wide[0]
+
+        res := ma.sound_init_from_file_w(ma_engine, path_u16, {.STREAM}, nil, nil, ma_sound)
+        return res
+    } else {
+        cfile_path := fmt.caprintf("%s", file_path)
+        defer delete(cfile_path)
+
+        res := ma.sound_init_from_file(ma_engine, cfile_path, {.STREAM}, nil, nil, ma_sound)
+        return res
+    }
 }

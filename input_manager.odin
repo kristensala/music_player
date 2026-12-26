@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import sdl "vendor:sdl3"
+import ma "vendor:miniaudio"
 
 handle_key_down :: proc(e: sdl.Event) {
     s.context_menu.is_open = false
@@ -136,15 +137,50 @@ handle_mouse_click :: proc(event: sdl.Event) {
 }
 
 handle_track_selected :: proc(row_idx: i32) {
-    s.currently_playing_track = s.list_view.data[row_idx+s.list_view.scroll_offset_idx].track
+    selected_track := s.list_view.data[row_idx+s.list_view.scroll_offset_idx].track
+    play_selected_track(selected_track)
+}
+
+handle_artist_selected :: proc(point: sdl.FPoint) {
+    fmt.println("rebuild")
+    artist_idx, select, expand := get_artist_under_cursor(point)
+    if artist_idx == -1 do return
+
+    fmt.println(s.artists[artist_idx].artist_name, select, expand)
+
+    if select {
+        s.selected_artist_idx = artist_idx
+        s.list_view.rebuild_rows = true
+    }
+    if expand {
+        // TODO
+    }
 }
 
 handle_play_pause :: proc() {
-    fmt.println("PLAY/PAUSE")
+    if s.audio_state == .Playing {
+        stop_response := ma.sound_stop(s.ma_sound)
+        if stop_response == .SUCCESS {
+            s.audio_state = .Paused
+        } else {
+            //log.errorf("ma.sound_stop failed: %v", stop_response)
+        }
+    } else if s.audio_state == .Paused && s.ma_sound != nil {
+        start_response := ma.sound_start(s.ma_sound)
+        if start_response == .SUCCESS {
+            s.audio_state = .Playing
+        } else {
+            //log.errorf("ma.sound_start failed: %v", start_response)
+        }
+    }
 }
 
 handle_next_track :: proc() {
-    fmt.println("TODO: next track requires a queue")
+    next_track, ok := get_next_track_in_queue()
+    if !ok {
+        return
+    }
+    play_selected_track(next_track)
 }
 
 handle_input_events :: proc(event: sdl.Event) {
