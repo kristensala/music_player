@@ -108,6 +108,11 @@ handle_mouse_click :: proc(event: sdl.Event) {
 
         // Handle sidebar mouse click
         if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.bounds) {
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.library_button.bounds) {
+                handle_library_btn_pressed()
+                return
+            }
+
             handle_artist_selected({event.button.x, event.button.y})
         }
 
@@ -121,6 +126,14 @@ handle_mouse_click :: proc(event: sdl.Event) {
 
             if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.next_track_btn) {
                 handle_next_track()
+            }
+
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.shuffle_btn) {
+                handle_shuffle_pressed()
+            }
+
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.repeat_btn) {
+                handle_repeat_pressed()
             }
         }
     }
@@ -138,7 +151,9 @@ handle_mouse_click :: proc(event: sdl.Event) {
 
 handle_track_selected :: proc(row_idx: i32) {
     selected_track := s.list_view.data[row_idx+s.list_view.scroll_offset_idx].track
-    play_selected_track(selected_track)
+    if ok := play_selected_track(selected_track); ok {
+        s.rebuild_track_queue = true
+    }
 }
 
 handle_artist_selected :: proc(point: sdl.FPoint) {
@@ -175,12 +190,32 @@ handle_play_pause :: proc() {
     }
 }
 
+handle_repeat_pressed :: proc() {
+    if s.playback_mode == .Normal {
+        s.playback_mode = .Repeat_Queue
+    } else if s.playback_mode == .Repeat_Queue {
+        s.playback_mode = .Repeat_One
+    } else {
+        s.playback_mode = .Normal
+    }
+}
+
+handle_shuffle_pressed :: proc() {
+    s.is_track_queue_shuffeled = !s.is_track_queue_shuffeled
+    s.rebuild_track_queue = true
+}
+
 handle_next_track :: proc() {
     next_track, ok := get_next_track_in_queue()
     if !ok {
         return
     }
     play_selected_track(next_track)
+}
+
+handle_library_btn_pressed :: proc() {
+    s.selected_artist_idx = nil
+    s.list_view.rebuild_rows = true
 }
 
 handle_input_events :: proc(event: sdl.Event) {

@@ -6,6 +6,7 @@ import "core:strings"
 import "core:sort"
 import "core:path/filepath"
 import "core:math"
+import "core:math/rand"
 
 import og "ogui"
 import tl "taglib"
@@ -239,6 +240,7 @@ App_State :: struct {
     albums: [dynamic]Album,
     artists: [dynamic]Artist_List_Item,
 
+    rebuild_track_queue: bool,
     track_queue: [dynamic]^Track,
     is_track_queue_shuffeled: bool,
     current_position_in_track_queue : Maybe(i32),
@@ -280,18 +282,12 @@ main :: proc() {
     gl.Enable(gl.SCISSOR_TEST);
 
     s.default_font, ok = og.load_font("./assets/Inter-Medium.ttf", s.font_size);
-    if !ok {
-        fmt.println("Failed to load font")
-        return
-    }
+    if !ok do panic("Failed to load default font")
     defer og.unload_font(&s.default_font)
 
     // Disable vsync
     set := sdl.GL_SetSwapInterval(0)
-    if !set {
-        fmt.eprintln("Set swap interval failed: ", sdl.GetError())
-    }
-
+    if !set do fmt.eprintln("Set swap interval failed: ", sdl.GetError())
 
     if ok := sdl.SetWindowHitTest(window, window_hit_test, nil); !ok {
         fmt.eprintln("Failed to set window hit test: ", sdl.GetError())
@@ -315,10 +311,6 @@ main :: proc() {
 
     build_track_list_view_rows()
     build_track_queue()
-
-    for t, i in s.track_queue {
-        fmt.println("QUEUE: ", i, t.title)
-    }
 
     // init audio engine
     engine_init_result := ma.engine_init(nil, &s.ma_engine)
@@ -389,16 +381,20 @@ update :: proc() {
 
     if s.list_view.rebuild_rows {
         build_track_list_view_rows(true)
-        build_track_queue()
 
         s.list_view.rebuild_rows = false
+    }
+
+    if s.rebuild_track_queue {
+        build_track_queue()
+        s.rebuild_track_queue = false
     }
 
     if ma.sound_at_end(s.ma_sound) {
         if s.playback_mode == .Normal || s.playback_mode == .Repeat_Queue {
             play_next_track_in_queue()
         } else if s.playback_mode == .Repeat_One {
-            //player_repeat_one(app_state)
+            player_repeat_one()
         }
     }
 }
@@ -759,6 +755,7 @@ shutdown :: proc() {
 }
 
 // Queue is build based on rows
+// Make sure rows are built before
 build_track_queue :: proc() {
     clear(&s.track_queue)
 
@@ -768,13 +765,36 @@ build_track_queue :: proc() {
         }
     }
 
-    /*if app_state.is_shuffle_play {
-        shuffle_queue(app_state)
-    }*/
+    if s.is_track_queue_shuffeled {
+        shuffle_queue()
+    }
+}
 
+shuffle_queue :: proc() {
+    if len(s.track_queue) == 0 do return
+
+    for i := len(s.track_queue) - 1; i >= 1; i -= 1 {
+        j := rand.int31_max(i32(len(s.track_queue)))
+
+        // Currently playing track should be at the beginning of the queue when shuffled
+        // to avoid a situation where after shuffleing the currently playing track is at the end of the queue.
+        // Shuffle should always play the shuffled queue from the top
+        if s.currently_playing_track != nil && s.track_queue[i].file_path == s.currently_playing_track.file_path {
+            s.track_queue[0], s.track_queue[i] = s.track_queue[i], s.track_queue[0] 
+        } else if s.currently_playing_track != nil && s.track_queue[j].file_path == s.currently_playing_track.file_path {
+            s.track_queue[0], s.track_queue[j] = s.track_queue[j], s.track_queue[0]
+        } else {
+            s.track_queue[i], s.track_queue[j] = s.track_queue[j], s.track_queue[i]
+        }
+    }
+
+    find_and_set_current_position_in_queue()
 }
 
 play_next_track_in_queue :: proc() -> bool {
+    if s.playback_mode == .Repeat_One {
+    }
+
     next_track, ok := get_next_track_in_queue()
     if !ok {
         reset_playback()
@@ -799,6 +819,22 @@ find_and_set_current_position_in_queue :: proc() -> bool {
     }
 
     return false
+}
+
+player_repeat_one :: proc() {
+    res := ma.sound_seek_to_pcm_frame(s.ma_sound, 0)
+    if res != .SUCCESS {
+        //log.errorf("Could not seek sound to 0 pcm frame: %v", res)
+        reset_playback()
+        return
+    }
+
+    sound_start_result := ma.sound_start(s.ma_sound)
+    if sound_start_result != .SUCCESS {
+        //log.errorf("Failed to start the sound: %v", sound_start_result)
+        reset_playback()
+        return
+    }
 }
 
 get_next_track_in_queue :: proc() -> (track: ^Track, ok: bool) {
@@ -1238,3 +1274,4 @@ init_sound :: proc(ma_engine: ^ma.engine, ma_sound: ^ma.sound, file_path: string
         return res
     }
 }
+
