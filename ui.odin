@@ -1,0 +1,278 @@
+package main
+
+import "core:fmt"
+
+import gl "vendor:OpenGL"
+import og "ogui"
+
+draw :: proc() {
+    draw_header()
+
+    draw_sidebar()
+    draw_track_list()
+
+    draw_player_controls()
+    draw_footer()
+
+    if s.command_palette.is_open {
+        draw_command_palette()
+    }
+
+    if s.context_menu.is_open {
+        draw_context_menu()
+    }
+}
+
+draw_header :: proc() {
+    og.draw_rect_ex(s.window_header.bounds, TEXT_COLOR)
+}
+
+draw_footer :: proc() {
+    og.draw_rect_ex(s.footer, TEXT_COLOR)
+    og.draw_text(fmt.tprintf("Tracks: %i   Albums: %i", len(s.tracks), len(s.albums)), {s.footer.x, s.footer.y}, og.BLACK, &s.default_font)
+}
+
+draw_context_menu :: proc() {
+    og.draw_rect_ex(s.context_menu.bounds, TEXT_COLOR, {10, 10, 10, 10})
+}
+
+draw_sidebar :: proc() {
+    scissor_start(i32(s.sidebar.bounds.x),
+        i32(s.sidebar.bounds.y),
+        i32(s.sidebar.bounds.w),
+        i32(s.sidebar.bounds.h))
+
+    og.draw_rect_ex(s.sidebar.bounds, BG_COLOR)
+
+    // TODO: Music button tests
+    draw_button(s.sidebar.library_button)
+    draw_button(s.sidebar.playlist_button)
+
+    // render artist list
+    {
+        for &a in s.artists {
+            og.draw_texture(s.asset.plus_icon_texture, {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
+            og.draw_text(
+                fmt.bprintf(a.display_text[:], "%s (%i)", a.artist_name, a.album_count),
+                {a.bounds.x + 30, a.text_pos_y},
+                TEXT_COLOR,
+                &s.default_font)
+        }
+    }
+
+    scissor_end()
+
+    // Vertical line
+    og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, 2, s.sidebar.bounds.h}, LIGHT_GRAY)
+}
+
+draw_player_controls :: proc() {
+    e := &s.player_controls_panel
+    og.draw_rect_ex(e.bounds, BG_COLOR)
+
+
+    // draw line
+    line_width :: 2
+    line := og.Rect{
+        e.bounds.x,
+        e.bounds.y,
+        e.bounds.w,
+        line_width
+    }
+    og.draw_rect_ex(line, LIGHT_GRAY)
+
+    //controls
+    {
+        aw := s.asset.play_icon_texture.width
+        ah := s.asset.play_icon_texture.height
+        e.play_pause_btn = og.Rect{
+            e.bounds.x + f32(s.window_width / 2) - aw/2,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+
+        og.draw_texture(s.asset.play_icon_texture, e.play_pause_btn)
+
+        aw = s.asset.backward_icon_texture.width
+        ah = s.asset.backward_icon_texture.height
+        e.previous_track_btn = og.Rect{
+            e.play_pause_btn.x - aw/2 - 30,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.backward_icon_texture, e.previous_track_btn)
+
+        aw = s.asset.forward_icon_texture.width
+        ah = s.asset.forward_icon_texture.height
+        e.next_track_btn = og.Rect{
+            e.play_pause_btn.x + aw/2 + 30,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.forward_icon_texture, e.next_track_btn)
+
+        aw = s.asset.shuffle_icon_texture.width
+        ah = s.asset.shuffle_icon_texture.height
+        e.shuffle_btn = og.Rect{
+            e.play_pause_btn.x - aw/2 - 3*25,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.shuffle_icon_texture, e.shuffle_btn)
+
+        aw = s.asset.repeat_icon_texture.width
+        ah = s.asset.repeat_icon_texture.height
+        e.repeat_btn = og.Rect{
+            e.play_pause_btn.x + aw/2 + 3*25,
+            e.bounds.y + 30,
+            aw,
+            ah
+        }
+        og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
+
+    }
+
+    pb := s.player_controls_panel.progress_bar
+    og.draw_rect_ex(pb, LIGHT_GRAY, {10,10,10,10})
+
+    // TODO update the dot postition
+    dot := og.Rect{pb.x, pb.y - (5-1.5), 10, 10}
+    og.draw_rect_ex(dot, ACCENT_COLOR, {10,10,10,10})
+
+    draw_currently_playing_track()
+}
+
+draw_track_list :: proc() {
+    scissor_start(
+        i32(s.list_view.bounds.x),
+        i32(s.list_view.bounds.y),
+        i32(s.list_view.bounds.w),
+        i32(s.list_view.bounds.h))
+    {
+
+        pos_y : f32 = s.list_view.bounds.y
+        album_track_count: i32
+
+        og.text_batch_begin(&s.default_font)
+        {
+            for row, i in s.list_view.data[s.list_view.scroll_offset_idx:] {
+                pos_y = get_list_view_row_actual_y(row)
+                if pos_y > s.list_view.bounds.h do break
+
+                    if row.type == .Album {
+                        album_track_count = 0
+                        album := s.albums[row.album_idx]
+
+                        text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
+                        start_x := row.bounds.x + 10
+
+                        og.text_batch_add(&s.default_font, album.title, {start_x, text_y}, ACCENT_COLOR)
+
+                        line_x := start_x + album.title_length_px + 5
+                        og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x, 2}, LIGHT_GRAY)
+
+                        // Draw album cover
+                        cover_texture, found := get_album_cover_texture(row.album_idx)
+                        if found {
+                            og.draw_texture(cover_texture, {start_x, pos_y + 30, ALBUM_COVER_ART_SIZE, ALBUM_COVER_ART_SIZE})
+                        }
+                    }
+
+                    if row.type == .Track {
+                        album_track_count += 1
+                        color := album_track_count % 2 == 0 ? BG_COLOR : LESS_DARK_GRAY
+                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, color)
+
+                        // center text relative to row bounds
+                        text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
+                        text_x := row.bounds.x + 10
+
+                        // hover highlight
+                        text_color := TEXT_COLOR
+                        if i32(i) == s.list_view.hovered_row_idx {
+                            og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, og.ORANGE)
+                            text_color = og.BLACK
+                        } 
+
+                        og.text_batch_add(&s.default_font, row.track.title, {text_x, text_y}, text_color, 450)
+                        og.text_batch_add(&s.default_font, row.track.artist, {text_x + 500, text_y}, text_color, 450)
+                        og.text_batch_add(&s.default_font, row.track.album_title, {text_x + 1000, text_y}, text_color, 450)
+                    }
+                }
+            }
+            og.text_batch_draw(&s.default_font)
+
+    }
+    scissor_end()
+}
+
+// TODO: animate text if it does not fit
+draw_currently_playing_track :: proc() {
+    if s.currently_playing_track == nil do return
+
+    bounds := s.player_controls_panel.currently_playing_bounds
+    scissor_start(i32(bounds.x), i32(bounds.y), i32(bounds.w), i32(bounds.h))
+    {
+        cover_texture, found := get_album_cover_texture(s.currently_playing_track.album_idx)
+        if found {
+            og.draw_texture(cover_texture, {bounds.x, bounds.y, 100, 100})
+        }
+
+        og.text_batch_begin(&s.default_font)
+        {
+            text_x := bounds.x + 110
+            center_y := center_text_y(bounds)
+
+            og.text_batch_add(&s.default_font, s.currently_playing_track.title, {text_x, center_y - 20}, TEXT_COLOR)
+            og.text_batch_add(&s.default_font, s.currently_playing_track.artist, {text_x, center_y}, TEXT_COLOR)
+            og.text_batch_add(&s.default_font, s.currently_playing_track.album_title, {text_x, center_y + 20}, TEXT_COLOR)
+        }
+        og.text_batch_draw(&s.default_font)
+
+    }
+    scissor_end()
+}
+
+draw_command_palette :: proc() {
+    element := s.command_palette
+
+    // Draw the border
+    border_width : f32 = 1
+    bg := og.Rect{
+        f32(element.bounds.x-border_width),
+        f32(element.bounds.y-border_width),
+        f32(element.bounds.w+(2*border_width)),
+        f32(element.bounds.h+(2*border_width))
+    }
+    og.draw_rect_ex(bg, ACCENT_COLOR, {20, 20, 20, 20})
+    og.draw_rect_ex(element.bounds, BG_COLOR, {20, 20, 20, 20})
+}
+
+// gl.Scissor reads 0 coors from bottom left
+// this filps them to top left
+scissor_start :: proc(x, y, w, h: i32) {
+    gl_y := s.window_height - (y + h)
+    gl.Scissor(x, gl_y, w, h)
+}
+
+scissor_end :: proc() {
+    gl.Scissor(0, 0, s.window_width, s.window_height);
+}
+
+
+center_text_y :: proc(b: og.Rect) -> f32 {
+    return ((b.h - s.default_font.line_height) / 2) + b.y
+}
+
+draw_button :: proc(btn: Button) {
+    og.draw_rect_ex(btn.bounds, LESS_DARK_GRAY, {10,10,10,10})
+
+    text_y := center_text_y(btn.bounds)
+    text_x := btn.bounds.x + (btn.bounds.w/2 - btn.text.width/2)
+    og.draw_text(btn.text.value, {text_x, text_y}, TEXT_COLOR, btn.text.font)
+}
+
