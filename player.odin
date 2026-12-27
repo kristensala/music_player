@@ -18,7 +18,10 @@ import ma "vendor:miniaudio"
 PLAY_ICON :: #load("assets/play.png")
 PAUSE_ICON :: #load("assets/pause.png")
 SHUFFLE_ICON :: #load("assets/shuffle.png")
+SHUFFLE_ACTIVE_ICON :: #load("assets/shuffle-active.png")
 REPEAT_ICON :: #load("assets/repeat.png")
+REPEAT_QUEUE_ICON :: #load("assets/repeat-queue.png")
+REPEAT_ONE_ICON :: #load("assets/repeat-one.png")
 FORWARD_ICON :: #load("assets/forward-step.png")
 BACKWARD_ICON :: #load("assets/backward-step.png")
 
@@ -90,6 +93,7 @@ Command_Palette :: struct {
 Button :: struct {
     bounds: og.Rect,
     text: og.Text,
+    is_active: bool
 }
 
 Window_Header :: struct {
@@ -104,6 +108,7 @@ Sidebar :: struct {
 
     library_button: Button,
     playlist_button: Button,
+    artist_list_view: og.Rect // TODO: impl
 }
 
 Column :: struct {
@@ -188,7 +193,10 @@ Asset :: struct {
     play_icon_texture: og.Texture,
     pause_icon_texture: og.Texture,
     shuffle_icon_texture: og.Texture,
+    shuffle_active_icon_texture: og.Texture,
     repeat_icon_texture: og.Texture,
+    repeat_queue_icon_texture: og.Texture,
+    repeat_one_icon_texture: og.Texture,
     forward_icon_texture: og.Texture,
     backward_icon_texture: og.Texture,
 
@@ -334,7 +342,7 @@ main :: proc() {
                 s.running = false
                 break
             case .WINDOW_FOCUS_LOST:
-                og.set_fps(1)
+                og.set_fps(30)
                 break
             case .WINDOW_FOCUS_GAINED:
                 og.set_fps(60)
@@ -428,6 +436,18 @@ load_assets :: proc() {
     texture, texture_loaded = og.load_texture_from_memory(raw_data(PLUS_ICON), i32(len(PLUS_ICON)), {20, 20})
     assert(texture_loaded)
     s.asset.plus_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(SHUFFLE_ACTIVE_ICON), i32(len(SHUFFLE_ACTIVE_ICON)), {20, 20})
+    assert(texture_loaded)
+    s.asset.shuffle_active_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_QUEUE_ICON), i32(len(REPEAT_QUEUE_ICON)), {20, 20})
+    assert(texture_loaded)
+    s.asset.repeat_queue_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_ONE_ICON), i32(len(REPEAT_ONE_ICON)), {20, 20})
+    assert(texture_loaded)
+    s.asset.repeat_one_icon_texture = texture
 }
 
 @(private = "file")
@@ -484,7 +504,7 @@ list_view_track_row_x :: proc() -> f32 {
 // Build once and later just update the row positions
 // Only rebuild when filters are applied or removed
 build_track_list_view_rows :: proc(reset_scroll: bool = false) {
-    fmt.println("BUILD LIST")
+    fmt.println("building rows")
     clear(&s.list_view.data)
 
     // reset scroll
@@ -569,7 +589,7 @@ build_track_list_view_rows :: proc(reset_scroll: bool = false) {
     }
 
     s.list_view.content_height = i32(pos_y)
-    fmt.println("Max height: ", pos_y)
+    fmt.println("rows built; Content height: ", pos_y)
 }
 
 @(private = "file")
@@ -644,7 +664,7 @@ create_artist_list_items :: proc(){
             artist.album_count += 1 
             append(&artist.artist_albums, &album)
         } else {
-            item_bounds := og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
+            item_bounds := og.Rect{0, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
 
             new_item := Artist_List_Item{
                 expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_BTN_SIZE, EXPAND_BTN_SIZE},
@@ -717,7 +737,10 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.forward_icon_texture)
     og.destroy_texture(&s.asset.backward_icon_texture)
     og.destroy_texture(&s.asset.shuffle_icon_texture)
+    og.destroy_texture(&s.asset.shuffle_active_icon_texture)
     og.destroy_texture(&s.asset.repeat_icon_texture)
+    og.destroy_texture(&s.asset.repeat_queue_icon_texture)
+    og.destroy_texture(&s.asset.repeat_one_icon_texture)
     og.destroy_texture(&s.asset.plus_icon_texture)
     og.destroy_texture(&s.asset.minus_icon_texture)
 
@@ -768,6 +791,8 @@ build_track_queue :: proc() {
     if s.is_track_queue_shuffeled {
         shuffle_queue()
     }
+
+    find_and_set_current_position_in_queue()
 }
 
 shuffle_queue :: proc() {
@@ -787,14 +812,9 @@ shuffle_queue :: proc() {
             s.track_queue[i], s.track_queue[j] = s.track_queue[j], s.track_queue[i]
         }
     }
-
-    find_and_set_current_position_in_queue()
 }
 
 play_next_track_in_queue :: proc() -> bool {
-    if s.playback_mode == .Repeat_One {
-    }
-
     next_track, ok := get_next_track_in_queue()
     if !ok {
         reset_playback()
@@ -904,7 +924,7 @@ get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
     return row_idx, false
 }
 
-create_button :: proc(label: string) -> Button {
+create_button :: proc(label: string, is_active: bool = false) -> Button {
     text := og.create_text(&s.default_font, label)
 
     padding_horiz :: 20
@@ -912,6 +932,7 @@ create_button :: proc(label: string) -> Button {
 
     btn := Button{
         text = text,
+        is_active = is_active,
         bounds = og.Rect{
             0, 0, 2*padding_horiz + text.width, 2*padding_vert + text.height
         }
@@ -922,7 +943,7 @@ create_button :: proc(label: string) -> Button {
 
 // Create elements which's size does not change ever
 layout_create_static :: proc() {
-    s.sidebar.library_button = create_button("Library")
+    s.sidebar.library_button = create_button("Library", true)
     s.sidebar.playlist_button = create_button("Playlists")
 
     s.context_menu.bounds = og.Rect{0,0, 150, 200}
@@ -966,7 +987,7 @@ layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
         s.player_controls_panel.currently_playing_bounds = og.Rect{
             SIDE_PANEL_PADDING_LEFT, 
             pos_y,
-            s.player_controls_panel.progress_bar.x - SIDE_PANEL_PADDING_LEFT - 10,
+            s.player_controls_panel.progress_bar.x - SIDE_PANEL_PADDING_LEFT - 50,
             CURRENTLY_PLAYING_BOUNDS_HEIGHT
         }
     }
@@ -1275,3 +1296,7 @@ init_sound :: proc(ma_engine: ^ma.engine, ma_sound: ^ma.sound, file_path: string
     }
 }
 
+// TODO
+seek_sound :: proc(jump_to: f32) {
+
+}

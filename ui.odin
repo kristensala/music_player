@@ -51,14 +51,24 @@ draw_sidebar :: proc() {
 
     // render artist list
     {
-        for &a in s.artists {
-            og.draw_texture(s.asset.plus_icon_texture, {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
-            og.draw_text(
-                fmt.bprintf(a.display_text[:], "%s (%i)", a.artist_name, a.album_count),
-                {a.bounds.x + 30, a.text_pos_y},
-                TEXT_COLOR,
-                &s.default_font)
+        og.text_batch_begin(&s.default_font)
+        {
+            selected_idx, selected := s.selected_artist_idx.?
+            for &a, i in s.artists {
+                txt_color := TEXT_COLOR
+                if selected && i32(i) == selected_idx {
+                    og.draw_rect_ex(a.bounds, TEXT_COLOR)
+                    txt_color = og.BLACK
+                }
+
+                og.draw_texture(s.asset.plus_icon_texture, {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
+                og.text_batch_add(&s.default_font, 
+                    fmt.bprintf(a.display_text[:], "%s (%i)", a.artist_name, a.album_count),
+                    {a.bounds.x + 40, a.text_pos_y},
+                    txt_color)
+            }
         }
+        og.text_batch_draw(&s.default_font)
     }
 
     scissor_end()
@@ -126,7 +136,11 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-        og.draw_texture(s.asset.shuffle_icon_texture, e.shuffle_btn)
+        if s.is_track_queue_shuffeled {
+            og.draw_texture(s.asset.shuffle_active_icon_texture, e.shuffle_btn)
+        } else {
+            og.draw_texture(s.asset.shuffle_icon_texture, e.shuffle_btn)
+        }
 
         aw = s.asset.repeat_icon_texture.width
         ah = s.asset.repeat_icon_texture.height
@@ -136,7 +150,13 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-        og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
+        if s.playback_mode == .Repeat_Queue {
+            og.draw_texture(s.asset.repeat_queue_icon_texture, e.repeat_btn)
+        } else if s.playback_mode == .Repeat_One {
+            og.draw_texture(s.asset.repeat_one_icon_texture, e.repeat_btn)
+        } else {
+            og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
+        }
 
     }
 
@@ -149,10 +169,29 @@ draw_player_controls :: proc() {
         ma.sound_get_cursor_in_seconds(s.ma_sound, &cursor)
 
         dot_x := cursor * pb.w / s.ma_sound_length_in_seconds
-        dot := og.Rect{pb.x + dot_x, pb.y - (5-1.5), 10, 10}
-        og.draw_rect_ex({pb.x, pb.y, dot_x, pb.h}, ACCENT_COLOR, {10,10,10,10})
+        dot := og.Rect{pb.x + dot_x - 5, pb.y - (5-1.5), 10, 10}
+        og.draw_rect_ex({pb.x, pb.y, dot_x - 5, pb.h}, ACCENT_COLOR, {10,10,10,10})
         og.draw_rect_ex(dot, ACCENT_COLOR, {10,10,10,10})
+
+        // time
+        if s.currently_playing_track != nil {
+            current_min := i32(cursor) / 60
+            current_sec := i32(cursor) % 60
+            og.draw_text(
+                fmt.tprintf("%d:%02d", current_min, current_sec),
+                {pb.x - 45, pb.y - (s.default_font.line_height / 2)},
+                TEXT_COLOR,
+                &s.default_font)
+
+            min, sec := format_seconds(s.ma_sound_length_in_seconds)
+            og.draw_text(
+                fmt.tprintf("%d:%02d", min, sec),
+                {pb.x + pb.w + 10, pb.y - (s.default_font.line_height / 2)},
+                TEXT_COLOR,
+                &s.default_font)
+        }
     }
+
 
     draw_currently_playing_track()
 }
@@ -287,10 +326,25 @@ center_text_y :: proc(b: og.Rect) -> f32 {
 }
 
 draw_button :: proc(btn: Button) {
-    og.draw_rect_ex(btn.bounds, LESS_DARK_GRAY, {10,10,10,10})
+    btn_color := LESS_DARK_GRAY
+    text_color := TEXT_COLOR
+
+    if btn.is_active {
+        btn_color = TEXT_COLOR
+        text_color = og.BLACK
+    }
+
+    og.draw_rect_ex(btn.bounds, btn_color, {10,10,10,10})
 
     text_y := center_text_y(btn.bounds)
     text_x := btn.bounds.x + (btn.bounds.w/2 - btn.text.width/2)
-    og.draw_text(btn.text.value, {text_x, text_y}, TEXT_COLOR, btn.text.font)
+    og.draw_text(btn.text.value, {text_x, text_y}, text_color, btn.text.font)
 }
 
+format_seconds :: proc(sec: f32) -> (m: i32, s: i32) {
+    m = i32(sec) / 60
+    s = i32(sec) % 60
+    return m, s
+
+
+}
