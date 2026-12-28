@@ -51,6 +51,28 @@ draw_header :: proc() {
     }, og.ORANGE, {6, 6, 0, 0})
 
     draw_button(btn)
+
+    // @TODO
+    // Window control buttons
+    {
+        og.draw_texture(s.asset.window_close_icon_texture, {
+            f32(s.window_width) - s.asset.window_close_icon_texture.width - 10,
+            5,
+            20,20
+        })
+
+        og.draw_texture(s.asset.window_maximize_icon_texture, {
+            f32(s.window_width) - 20 - 40,
+            5,
+            20,20
+        })
+
+        og.draw_texture(s.asset.window_minimize_icon_texture, {
+            f32(s.window_width) - 20 - 70,
+            5,
+            20,20
+        })
+    }
 }
 
 draw_footer :: proc() {

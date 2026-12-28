@@ -28,6 +28,10 @@ FORWARD_ICON :: #load("assets/forward-step.png")
 BACKWARD_ICON :: #load("assets/backward-step.png")
 ANGLE_RIGHT_ICON :: #load("assets/angle-right.png")
 
+WINDOW_CLOSE_ICON :: #load("assets/xmark.png")
+WINDOW_MAXIMIZE_ICON :: #load("assets/window-maximize.png")
+WINDOW_MINIMIZE_ICON :: #load("assets/window-minimize.png")
+
 Album_Idx :: i32
 
 ALBUM_COVER_CACHE_CAP :: 30
@@ -145,6 +149,16 @@ Playback_Mode :: enum {
     Repeat_One,
 }
 
+// TODO
+Theme :: struct {
+    name: string,
+    bg_color: og.Color,
+    text_color: og.Color,
+    header_color: og.Color,
+    footer_color: og.Color,
+    accent_color: og.Color
+}
+
 List_View :: struct {
     bounds: og.Rect,
     content_height: i32,
@@ -211,8 +225,11 @@ Asset :: struct {
     repeat_one_icon_texture: og.Texture,
     forward_icon_texture: og.Texture,
     backward_icon_texture: og.Texture,
-
     angle_right_icon_texture: og.Texture,
+
+    window_close_icon_texture: og.Texture,
+    window_maximize_icon_texture: og.Texture,
+    window_minimize_icon_texture: og.Texture,
 }
 
 Album_Art_Cache :: struct {
@@ -459,6 +476,18 @@ load_assets :: proc() {
     texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_ONE_ICON), i32(len(REPEAT_ONE_ICON)), {20, 20})
     assert(texture_loaded)
     s.asset.repeat_one_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_CLOSE_ICON), i32(len(WINDOW_CLOSE_ICON)), {20, 20})
+    assert(texture_loaded)
+    s.asset.window_close_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_MAXIMIZE_ICON), i32(len(WINDOW_MAXIMIZE_ICON)), {20, 20})
+    assert(texture_loaded)
+    s.asset.window_maximize_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_MINIMIZE_ICON), i32(len(WINDOW_MINIMIZE_ICON)), {20, 20})
+    assert(texture_loaded)
+    s.asset.window_minimize_icon_texture = texture
 }
 
 @(private = "file")
@@ -752,6 +781,10 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.repeat_queue_icon_texture)
     og.destroy_texture(&s.asset.repeat_one_icon_texture)
     og.destroy_texture(&s.asset.angle_right_icon_texture)
+
+    og.destroy_texture(&s.asset.window_close_icon_texture)
+    og.destroy_texture(&s.asset.window_maximize_icon_texture)
+    og.destroy_texture(&s.asset.window_minimize_icon_texture)
 
     for e in s.album_art_cache.entries {
         if e == nil do continue
