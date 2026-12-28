@@ -25,21 +25,6 @@ draw :: proc() {
     if s.context_menu.is_open {
         draw_context_menu()
     }
-
-    og.draw_rect_ex({
-        0,
-        HEADER_HEIGHT,
-        LINE_THICKNESS,
-        f32(s.window_height) - FOOTER_HEIGHT - HEADER_HEIGHT
-    }, og.ORANGE)
-
-    og.draw_rect_ex({
-        f32(s.window_width) - LINE_THICKNESS,
-        HEADER_HEIGHT,
-        LINE_THICKNESS,
-        f32(s.window_height) - FOOTER_HEIGHT - HEADER_HEIGHT
-    }, og.ORANGE)
-
 }
 
 draw_header :: proc() {
@@ -122,7 +107,7 @@ draw_sidebar :: proc() {
 
     // Vertical line
     if s.sidebar.hovering_resize_trigger {
-        og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, LINE_THICKNESS, s.sidebar.bounds.h}, og.ORANGE)
+        og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, LINE_THICKNESS, s.sidebar.bounds.h}, TEXT_COLOR)
     } else {
         og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, LINE_THICKNESS, s.sidebar.bounds.h}, LIGHT_GRAY)
     }
@@ -398,13 +383,11 @@ center_text_y :: proc(b: og.Rect) -> f32 {
 
 draw_button :: proc(btn: Button) {
     btn_color := BG_COLOR
-    //btn_color := LESS_DARK_GRAY
     text_color := TEXT_COLOR
 
-    /*if btn.is_active {
-        btn_color = TEXT_COLOR
-        text_color = og.BLACK
-    }*/
+    if btn.is_active {
+        text_color = og.ORANGE
+    }
 
     og.draw_rect_ex(btn.bounds, btn_color, {5,5,0,0})
 
