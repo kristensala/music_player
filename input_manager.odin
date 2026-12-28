@@ -111,9 +111,12 @@ handle_mouse_motion :: proc(event: sdl.Event) {
             element := s.current_resizing_element
 
             if panel, ok := element.(^Sidebar); ok {
-                panel.bounds.w = event.motion.x
-                panel.resize_trigger_bounds.x = event.motion.x
-                layout_compute(false, event.type)
+                if event.motion.x > 200 {
+                    panel.bounds.w = event.motion.x
+                    panel.resize_trigger_bounds.x = event.motion.x
+
+                    layout_compute(false, event.type)
+                }
             }
         }
     }
@@ -140,12 +143,13 @@ handle_mouse_click :: proc(event: sdl.Event) {
                 }
             }
 
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.library_button.bounds) {
+                handle_library_btn_pressed()
+                return
+            }
+
             // Handle sidebar mouse click
             if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.bounds) {
-                if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.library_button.bounds) {
-                    handle_library_btn_pressed()
-                    return
-                }
 
                 // TODO: add the list inside of a artist_list_view bounds
                 handle_artist_selected({event.button.x, event.button.y})

@@ -37,7 +37,8 @@ ALBUM_COVER_ART_SIZE :: 200
 
 SIDE_PANEL_PADDING_LEFT :: 15
 SIDE_PANEL_WIDTH :: 300
-FOOTER_HEIGHT :: 20
+FOOTER_HEIGHT :: 30
+HEADER_HEIGHT :: 30
 PLAYER_CONTROLS_HEIGHT :: 130
 COMMAND_PALETTE_WIDTH :: 700
 CURRENTLY_PLAYING_BOUNDS_HEIGHT :: 100
@@ -475,7 +476,7 @@ window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> s
     bottom := p.y >= h - edge
 
     // 30 header heigth
-    if p.y < 30 do return .DRAGGABLE
+    if p.y < 30 && p.x > 200 do return .DRAGGABLE
 
     if top && left     do return .RESIZE_TOPLEFT
     if top && right    do return .RESIZE_TOPRIGHT
@@ -668,7 +669,7 @@ create_artist_list_items :: proc(){
     tmp_artists: map[string]i32
     defer delete(tmp_artists)
 
-    pos_y : f32 = 100
+    pos_y : f32 = s.sidebar.bounds.y + HEADER_HEIGHT + 20
     for &album in s.albums {
         artist_idx, exists := tmp_artists[album.artist]
         if exists {
@@ -937,17 +938,17 @@ get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
     return row_idx, false
 }
 
-create_button :: proc(label: string, is_active: bool = false) -> Button {
+create_button :: proc(label: string, pos: og.Vec2, is_active: bool = false) -> Button {
     text := og.create_text(&s.default_font, label)
 
     padding_horiz :: 20
-    padding_vert :: 5
+    padding_vert :: 2
 
     btn := Button{
         text = text,
         is_active = is_active,
         bounds = og.Rect{
-            0, 0, 2*padding_horiz + text.width, 2*padding_vert + text.height
+            pos.x, pos.y, 2*padding_horiz + text.width, 2*padding_vert + text.height
         }
     }
 
@@ -956,8 +957,9 @@ create_button :: proc(label: string, is_active: bool = false) -> Button {
 
 // Create elements which's size does not change ever
 layout_create_static :: proc() {
-    s.sidebar.library_button = create_button("Library", true)
-    s.sidebar.playlist_button = create_button("Playlists")
+    s.sidebar.library_button = create_button("Library", {10, 6.5}, true)
+    fmt.println(s.sidebar.library_button.bounds)
+    //s.sidebar.playlist_button = create_button("Playlists")
 
     s.context_menu.bounds = og.Rect{0,0, 150, 200}
 
@@ -976,7 +978,7 @@ layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
         s.command_palette.bounds = og.Rect{pos_x, pos_y, COMMAND_PALETTE_WIDTH, cp_height}
     }
 
-    s.window_header.bounds = og.Rect{0, 0, f32(s.window_width), 30}
+    s.window_header.bounds = og.Rect{0, 0, f32(s.window_width), HEADER_HEIGHT}
     s.footer = og.Rect{0, f32(s.window_height - FOOTER_HEIGHT), f32(s.window_width), f32(FOOTER_HEIGHT)}
 
     // Compute player controls panel
@@ -1014,11 +1016,6 @@ layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
             f32(sidebar_w),
             f32(s.player_controls_panel.bounds.y) - s.window_header.bounds.h
         }
-
-        s.sidebar.library_button.bounds.x = s.sidebar.bounds.x + 15
-        s.sidebar.library_button.bounds.y = s.sidebar.bounds.y + 15
-        s.sidebar.playlist_button.bounds.x = s.sidebar.library_button.bounds.x + s.sidebar.library_button.bounds.w + 10
-        s.sidebar.playlist_button.bounds.y = s.sidebar.bounds.y + 15
 
         s.sidebar.resize_trigger_bounds = og.Rect{ s.sidebar.bounds.w - 10, 0, 20, s.sidebar.bounds.h }
     }

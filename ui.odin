@@ -7,6 +7,7 @@ import ma "vendor:miniaudio"
 import og "ogui"
 
 LINE_THICKNESS :: 1
+PADDING_RIGHT :: 5
 
 draw :: proc() {
     draw_header()
@@ -24,15 +25,59 @@ draw :: proc() {
     if s.context_menu.is_open {
         draw_context_menu()
     }
+
+    og.draw_rect_ex({
+        0,
+        HEADER_HEIGHT,
+        LINE_THICKNESS,
+        f32(s.window_height) - FOOTER_HEIGHT - HEADER_HEIGHT
+    }, og.ORANGE)
+
+    og.draw_rect_ex({
+        f32(s.window_width) - LINE_THICKNESS,
+        HEADER_HEIGHT,
+        LINE_THICKNESS,
+        f32(s.window_height) - FOOTER_HEIGHT - HEADER_HEIGHT
+    }, og.ORANGE)
+
 }
 
 draw_header :: proc() {
-    og.draw_rect_ex(s.window_header.bounds, TEXT_COLOR)
+    og.draw_rect_ex(s.window_header.bounds, LESS_DARK_GRAY)
+
+    //draw_button(s.sidebar.playlist_button)
+
+    // line
+    b := s.window_header.bounds
+    og.draw_rect_ex({0, b.y + b.h - LINE_THICKNESS, b.w, LINE_THICKNESS}, og.ORANGE)
+
+    btn := s.sidebar.library_button
+    btn.bounds = og.Rect{
+        s.sidebar.library_button.bounds.x,
+        s.sidebar.library_button.bounds.y,
+        s.sidebar.library_button.bounds.w,
+        s.sidebar.library_button.bounds.h + 2
+    }
+    og.draw_rect_ex({
+        btn.bounds.x-LINE_THICKNESS,
+        btn.bounds.y-LINE_THICKNESS,
+        btn.bounds.w + 2*LINE_THICKNESS, 
+        btn.bounds.h
+    }, og.ORANGE, {6, 6, 0, 0})
+
+    draw_button(btn)
 }
 
 draw_footer :: proc() {
-    og.draw_rect_ex(s.footer, TEXT_COLOR)
-    og.draw_text(fmt.tprintf("Tracks: %i   Albums: %i", len(s.tracks), len(s.albums)), {s.footer.x, s.footer.y}, og.BLACK, &s.default_font)
+    og.draw_rect_ex(s.footer, LESS_DARK_GRAY)
+    og.draw_rect_ex({
+        s.footer.x,
+        s.footer.y,
+        s.footer.w,
+        LINE_THICKNESS
+    }, og.ORANGE)
+
+    og.draw_text(fmt.tprintf("Tracks: %i   Albums: %i", len(s.tracks), len(s.albums)), {s.footer.x+10, s.footer.y+5}, TEXT_COLOR, &s.default_font)
 }
 
 draw_context_menu :: proc() {
@@ -48,8 +93,8 @@ draw_sidebar :: proc() {
     og.draw_rect_ex(s.sidebar.bounds, BG_COLOR)
 
     // TODO: Music button tests
-    draw_button(s.sidebar.library_button)
-    draw_button(s.sidebar.playlist_button)
+    /*draw_button(s.sidebar.library_button)
+    draw_button(s.sidebar.playlist_button)*/
 
     // render artist list
     {
@@ -250,7 +295,7 @@ draw_track_list :: proc() {
                     og.text_batch_add(&s.default_font, album.title, {start_x, text_y}, ACCENT_COLOR)
 
                     line_x := start_x + album.title_length_px + 5
-                    og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x, 2}, LIGHT_GRAY)
+                    og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x - PADDING_RIGHT, 2}, LIGHT_GRAY)
 
                     // Draw album cover
                     cover_texture, found := get_album_cover_texture(row.album_idx)
@@ -263,7 +308,7 @@ draw_track_list :: proc() {
                 if row.type == .Track {
                     album_track_count += 1
                     color := album_track_count % 2 == 0 ? BG_COLOR : LESS_DARK_GRAY
-                    og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, color, {5,5,5,5})
+                    og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}, color, {5,5,5,5})
 
                     // center text relative to row bounds
                     text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
@@ -277,7 +322,7 @@ draw_track_list :: proc() {
 
                     // hover highlight
                     if i32(i) == s.list_view.hovered_row_idx {
-                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, og.ORANGE, {5,5,5,5})
+                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}, og.ORANGE, {5,5,5,5})
                         text_color = og.BLACK
                     } 
 
@@ -331,8 +376,8 @@ draw_command_palette :: proc() {
         f32(element.bounds.w+(2*border_width)),
         f32(element.bounds.h+(2*border_width))
     }
-    og.draw_rect_ex(bg, ACCENT_COLOR, {20, 20, 20, 20})
-    og.draw_rect_ex(element.bounds, BG_COLOR, {20, 20, 20, 20})
+    og.draw_rect_ex(bg, ACCENT_COLOR, {10, 10, 10, 10})
+    og.draw_rect_ex(element.bounds, BG_COLOR, {10, 10, 10, 10})
 }
 
 // gl.Scissor reads 0 coors from bottom left
@@ -352,15 +397,16 @@ center_text_y :: proc(b: og.Rect) -> f32 {
 }
 
 draw_button :: proc(btn: Button) {
-    btn_color := LESS_DARK_GRAY
+    btn_color := BG_COLOR
+    //btn_color := LESS_DARK_GRAY
     text_color := TEXT_COLOR
 
-    if btn.is_active {
+    /*if btn.is_active {
         btn_color = TEXT_COLOR
         text_color = og.BLACK
-    }
+    }*/
 
-    og.draw_rect_ex(btn.bounds, btn_color, {10,10,10,10})
+    og.draw_rect_ex(btn.bounds, btn_color, {5,5,0,0})
 
     text_y := center_text_y(btn.bounds)
     text_x := btn.bounds.x + (btn.bounds.w/2 - btn.text.width/2)
