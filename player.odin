@@ -14,6 +14,7 @@ import sdl "vendor:sdl3"
 import gl "vendor:OpenGL"
 import ma "vendor:miniaudio"
 
+FONT_DATA :: #load("assets/Inter-Medium.ttf")
 
 PLAY_ICON :: #load("assets/play.png")
 PAUSE_ICON :: #load("assets/pause.png")
@@ -289,7 +290,7 @@ main :: proc() {
 
     gl.Enable(gl.SCISSOR_TEST);
 
-    s.default_font, ok = og.load_font("./assets/Inter-Medium.ttf", s.font_size);
+    s.default_font, ok = og.load_font_from_memory(FONT_DATA, s.font_size);
     if !ok do panic("Failed to load default font")
     defer og.unload_font(&s.default_font)
 
@@ -489,7 +490,6 @@ recalculate_list_view_row_positions :: proc() {
             r.bounds.x = list_view_track_row_x()
             r.bounds.w = f32(s.window_width) - r.bounds.x
         }
-
     }
 }
 
@@ -1296,7 +1296,3 @@ init_sound :: proc(ma_engine: ^ma.engine, ma_sound: ^ma.sound, file_path: string
     }
 }
 
-// TODO
-seek_sound :: proc(jump_to: f32) {
-
-}
