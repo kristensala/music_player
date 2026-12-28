@@ -1,5 +1,6 @@
 package main
 
+import "core:unicode/utf16"
 import "core:fmt"
 import "core:os"
 import "core:strings"
@@ -285,8 +286,8 @@ main :: proc() {
     s.font_size = 15
     s.playback_mode = .Normal
     s.audio_state = .Stopped
-    s.library_path = "/home/salakris/Music"
-    //s.library_path = "D:\\Music"
+    //s.library_path = "/home/salakris/Music"
+    s.library_path = "D:\\Music"
 
     gl.Enable(gl.SCISSOR_TEST);
 
@@ -825,7 +826,8 @@ play_next_track_in_queue :: proc() -> bool {
 }
 
 find_and_set_current_position_in_queue :: proc() -> bool {
-    assert(len(s.track_queue) > 0)
+    if len(s.track_queue) == 0 do return false
+    //assert(len(s.track_queue) > 0)
 
     if s.currently_playing_track == nil {
         return false
@@ -1281,7 +1283,7 @@ init_sound :: proc(ma_engine: ^ma.engine, ma_sound: ^ma.sound, file_path: string
         wide := make([]u16, len(file_path) + 1)
         defer delete(wide)
 
-        written := utf16.encode_string(wide, utf8_path)
+        written := utf16.encode_string(wide, file_path)
         wide[written] = 0
         path_u16: [^]u16 = &wide[0]
 
