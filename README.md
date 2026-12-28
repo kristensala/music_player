@@ -9,6 +9,22 @@
 
 ![DEMO](/assets/demo.png)
 
+## Linux x64 build
+
+Install Odin, a C toolchain, and the SDL3 and FreeType development libraries.
+Use the OGUI submodule at commit `21bd62e`. The current release build also
+passes `-lpng -lz` to the linker, so install the libpng and zlib development
+packages for that build.
+
+From the repository root:
+
+```sh
+sh build.sh          # Debug:   build/debug/music_player2
+sh build.sh release  # Release: build/release/music_player2
+```
+
+Run the release build with `./build/release/music_player2`.
+
 ## Windows x64 build
 
 > [!WARNING]
