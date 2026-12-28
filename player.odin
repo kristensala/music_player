@@ -665,7 +665,7 @@ create_artist_list_items :: proc(){
             artist.album_count += 1 
             append(&artist.artist_albums, &album)
         } else {
-            item_bounds := og.Rect{0, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
+            item_bounds := og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
 
             new_item := Artist_List_Item{
                 expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_BTN_SIZE, EXPAND_BTN_SIZE},

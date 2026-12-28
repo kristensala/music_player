@@ -57,7 +57,7 @@ draw_sidebar :: proc() {
             for &a, i in s.artists {
                 txt_color := TEXT_COLOR
                 if selected && i32(i) == selected_idx {
-                    og.draw_rect_ex(a.bounds, TEXT_COLOR)
+                    og.draw_rect_ex({a.bounds.x, a.bounds.y, s.sidebar.bounds.w-10, a.bounds.h}, TEXT_COLOR, {5,5,5,5})
                     txt_color = og.BLACK
                 }
 
@@ -237,7 +237,7 @@ draw_track_list :: proc() {
                 if row.type == .Track {
                     album_track_count += 1
                     color := album_track_count % 2 == 0 ? BG_COLOR : LESS_DARK_GRAY
-                    og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, color)
+                    og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, color, {5,5,5,5})
 
                     // center text relative to row bounds
                     text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
@@ -251,7 +251,7 @@ draw_track_list :: proc() {
 
                     // hover highlight
                     if i32(i) == s.list_view.hovered_row_idx {
-                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, og.ORANGE)
+                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w, row.bounds.h}, og.ORANGE, {5,5,5,5})
                         text_color = og.BLACK
                     } 
 
