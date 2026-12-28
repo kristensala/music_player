@@ -93,10 +93,10 @@ draw_sidebar :: proc() {
                     txt_color = og.BLACK
                 }
 
-                og.draw_texture(s.asset.plus_icon_texture, {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
+                og.draw_texture(s.asset.angle_right_icon_texture, {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
                 og.text_batch_add(&s.default_font, 
                     fmt.bprintf(a.display_text[:], "%s (%i)", a.artist_name, a.album_count),
-                    {a.bounds.x + 40, a.text_pos_y},
+                    {a.bounds.x + 30, a.text_pos_y},
                     txt_color)
             }
         }

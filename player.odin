@@ -26,9 +26,7 @@ REPEAT_QUEUE_ICON :: #load("assets/repeat-queue.png")
 REPEAT_ONE_ICON :: #load("assets/repeat-one.png")
 FORWARD_ICON :: #load("assets/forward-step.png")
 BACKWARD_ICON :: #load("assets/backward-step.png")
-
-PLUS_ICON :: #load("assets/square-plus.png")
-MINUS_ICON :: #load("assets/square-minus.png")
+ANGLE_RIGHT_ICON :: #load("assets/angle-right.png")
 
 Album_Idx :: i32
 
@@ -214,8 +212,7 @@ Asset :: struct {
     forward_icon_texture: og.Texture,
     backward_icon_texture: og.Texture,
 
-    minus_icon_texture: og.Texture,
-    plus_icon_texture: og.Texture,
+    angle_right_icon_texture: og.Texture,
 }
 
 Album_Art_Cache :: struct {
@@ -447,9 +444,9 @@ load_assets :: proc() {
     assert(texture_loaded)
     s.asset.forward_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(PLUS_ICON), i32(len(PLUS_ICON)), {20, 20})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(ANGLE_RIGHT_ICON), i32(len(ANGLE_RIGHT_ICON)), {20, 20})
     assert(texture_loaded)
-    s.asset.plus_icon_texture = texture
+    s.asset.angle_right_icon_texture = texture
 
     texture, texture_loaded = og.load_texture_from_memory(raw_data(SHUFFLE_ACTIVE_ICON), i32(len(SHUFFLE_ACTIVE_ICON)), {20, 20})
     assert(texture_loaded)
@@ -754,8 +751,7 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.repeat_icon_texture)
     og.destroy_texture(&s.asset.repeat_queue_icon_texture)
     og.destroy_texture(&s.asset.repeat_one_icon_texture)
-    og.destroy_texture(&s.asset.plus_icon_texture)
-    og.destroy_texture(&s.asset.minus_icon_texture)
+    og.destroy_texture(&s.asset.angle_right_icon_texture)
 
     for e in s.album_art_cache.entries {
         if e == nil do continue
