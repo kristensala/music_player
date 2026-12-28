@@ -107,6 +107,7 @@ Sidebar :: struct {
     // Invisible bounds to detect when the
     // mouse is over the line to resize the side panel
     resize_trigger_bounds: og.Rect,
+    hovering_resize_trigger: bool,
 
     library_button: Button,
     playlist_button: Button,
@@ -179,10 +180,20 @@ Artist_List_Item :: struct {
     hovered_row_idx: i32,
 }
 
+Player_Control_Btn :: enum {
+    Shuffle,
+    Prev,
+    Play_Pause,
+    Next,
+    Repeat
+}
+
 Player_Controls_Panel :: struct {
     bounds: og.Rect,
     currently_playing_bounds: og.Rect,
     progress_bar: og.Rect,
+    
+    hovering_button: Maybe(Player_Control_Btn),
 
     play_pause_btn: og.Rect,
     next_track_btn: og.Rect,
@@ -286,8 +297,8 @@ main :: proc() {
     s.font_size = 15
     s.playback_mode = .Normal
     s.audio_state = .Stopped
-    //s.library_path = "/home/salakris/Music"
-    s.library_path = "D:\\Music"
+    s.library_path = "/home/salakris/Music"
+    //s.library_path = "D:\\Music"
 
     gl.Enable(gl.SCISSOR_TEST);
 

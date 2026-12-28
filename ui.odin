@@ -6,6 +6,8 @@ import gl "vendor:OpenGL"
 import ma "vendor:miniaudio"
 import og "ogui"
 
+LINE_THICKNESS :: 1
+
 draw :: proc() {
     draw_header()
 
@@ -40,7 +42,7 @@ draw_context_menu :: proc() {
 draw_sidebar :: proc() {
     scissor_start(i32(s.sidebar.bounds.x),
         i32(s.sidebar.bounds.y),
-        i32(s.sidebar.bounds.w),
+        i32(s.sidebar.bounds.w-5),
         i32(s.sidebar.bounds.h))
 
     og.draw_rect_ex(s.sidebar.bounds, BG_COLOR)
@@ -74,26 +76,49 @@ draw_sidebar :: proc() {
     scissor_end()
 
     // Vertical line
-    og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, 2, s.sidebar.bounds.h}, LIGHT_GRAY)
+    if s.sidebar.hovering_resize_trigger {
+        og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, LINE_THICKNESS, s.sidebar.bounds.h}, og.ORANGE)
+    } else {
+        og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, LINE_THICKNESS, s.sidebar.bounds.h}, LIGHT_GRAY)
+    }
 }
 
 draw_player_controls :: proc() {
     e := &s.player_controls_panel
     og.draw_rect_ex(e.bounds, BG_COLOR)
 
-
     // draw line
-    line_width :: 2
     line := og.Rect{
         e.bounds.x,
         e.bounds.y,
         e.bounds.w,
-        line_width
+        LINE_THICKNESS
     }
     og.draw_rect_ex(line, LIGHT_GRAY)
 
     // controls
     {
+        hovering_button, is_hovering := s.player_controls_panel.hovering_button.?
+        if is_hovering {
+            switch hovering_button {
+            case .Next:
+                og.draw_rect_ex(e.next_track_btn, LIGHT_GRAY, {5,5,5,5})
+                break
+            case .Prev:
+                og.draw_rect_ex(e.previous_track_btn, LIGHT_GRAY, {5,5,5,5})
+                break
+            case .Play_Pause:
+                og.draw_rect_ex(e.play_pause_btn, LIGHT_GRAY, {5,5,5,5})
+                break
+            case .Shuffle:
+                og.draw_rect_ex(e.shuffle_btn, LIGHT_GRAY, {5,5,5,5})
+                break
+            case .Repeat:
+                og.draw_rect_ex(e.repeat_btn, LIGHT_GRAY, {5,5,5,5})
+                break
+            }
+        }
+
         aw := s.asset.play_icon_texture.width
         ah := s.asset.play_icon_texture.height
         e.play_pause_btn = og.Rect{
@@ -150,6 +175,8 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
+
+
         if s.playback_mode == .Repeat_Queue {
             og.draw_texture(s.asset.repeat_queue_icon_texture, e.repeat_btn)
         } else if s.playback_mode == .Repeat_One {
@@ -157,7 +184,6 @@ draw_player_controls :: proc() {
         } else {
             og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
         }
-
     }
 
     // Progress bar

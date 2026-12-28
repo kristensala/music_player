@@ -68,6 +68,8 @@ handle_mouse_motion :: proc(event: sdl.Event) {
     cursor_set := sdl.SetCursor(sdl.GetDefaultCursor())
     assert(cursor_set, string(sdl.GetError()))
     s.list_view.hovered_row_idx = nil
+    s.sidebar.hovering_resize_trigger = false
+    s.player_controls_panel.hovering_button = nil
 
     if !s.command_palette.is_open {
         if sdl.PointInRectFloat({event.button.x, event.button.y}, s.list_view.bounds) {
@@ -77,8 +79,32 @@ handle_mouse_motion :: proc(event: sdl.Event) {
         }
 
         if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.resize_trigger_bounds) {
+            s.sidebar.hovering_resize_trigger = true
             //cursor_set = sdl.SetCursor(ew_resize_cursor)
             //assert(cursor_set, string(sdl.GetError()))
+        }
+        if sdl.PointInRectFloat({event.button.x, event.button.y}, s.player_controls_panel.bounds) {
+            ctrl := s.player_controls_panel
+
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.play_pause_btn) {
+                s.player_controls_panel.hovering_button = .Play_Pause
+            }
+
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.previous_track_btn) {
+                s.player_controls_panel.hovering_button = .Prev
+            }
+
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.next_track_btn) {
+                s.player_controls_panel.hovering_button = .Next
+            }
+
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.shuffle_btn) {
+                s.player_controls_panel.hovering_button = .Shuffle
+            }
+
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, ctrl.repeat_btn) {
+                s.player_controls_panel.hovering_button = .Repeat
+            }
         }
 
         if event.motion.state == sdl.BUTTON_LMASK && event.motion.x >= 0 {
