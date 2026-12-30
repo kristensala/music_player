@@ -115,7 +115,8 @@ Sidebar :: struct {
     resize_trigger_bounds: og.Rect,
     hovering_resize_trigger: bool,
 
-    artist_list_view: og.Rect // TODO: impl
+    artist_list_view: og.Rect, // TODO: impl
+    playlist_list_view: og.Rect, // TODO: impl
 }
 
 Column :: struct {
@@ -503,7 +504,8 @@ window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> s
     bottom := p.y >= h - edge
 
     // 30 header heigth
-    if p.y < 30 && p.x > 200 do return .DRAGGABLE
+    // @TODO: 400 MAGIC NR
+    if p.y < 30 && p.x > 400 do return .DRAGGABLE
 
     if top && left     do return .RESIZE_TOPLEFT
     if top && right    do return .RESIZE_TOPRIGHT
@@ -968,7 +970,9 @@ get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
     return row_idx, false
 }
 
-create_button :: proc(label: string, is_active: bool = false) -> Button {
+// Pre measure width of the text and size the button based on that
+// Create once and position during draw calls
+create_header_button :: proc(label: string, is_active: bool = false) -> Button {
     text := og.create_text(&s.default_font, label)
 
     padding_horiz :: 20
@@ -987,8 +991,8 @@ create_button :: proc(label: string, is_active: bool = false) -> Button {
 
 // Create elements which's size does not change ever
 layout_create_static :: proc() {
-    s.window_header.library_button = create_button("Library", true)
-    s.window_header.playlist_button = create_button("Playlists")
+    s.window_header.library_button = create_header_button("Library", true)
+    s.window_header.playlist_button = create_header_button("Playlists")
 
     s.context_menu.bounds = og.Rect{0,0, 150, 200}
 
@@ -1046,7 +1050,12 @@ layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
             f32(s.player_controls_panel.bounds.y) - s.window_header.bounds.h
         }
 
-        s.sidebar.resize_trigger_bounds = og.Rect{ s.sidebar.bounds.w - 10, 0, 20, s.sidebar.bounds.h }
+        s.sidebar.resize_trigger_bounds = og.Rect{
+            s.sidebar.bounds.w - 10,
+            s.sidebar.bounds.y,
+            20,
+            s.sidebar.bounds.h
+        }
     }
 
     // Compute track list view

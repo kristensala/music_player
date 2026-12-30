@@ -28,7 +28,6 @@ draw :: proc() {
 }
 
 draw_header :: proc() {
-    header := &s.window_header
     og.draw_rect_ex(s.window_header.bounds, LESS_DARK_GRAY)
 
     // header bottom line
@@ -38,13 +37,13 @@ draw_header :: proc() {
     btn_y :: 6.5
     // Library button
     {
-        header.library_button.bounds.x = 10
-        header.library_button.bounds.y = btn_y
-        library_button := header.library_button
+        s.window_header.library_button.bounds.x = 20
+        s.window_header.library_button.bounds.y = btn_y
+        library_button := s.window_header.library_button
 
         library_border_color := LIGHT_GRAY
         if library_button.is_active {
-            library_button.bounds.h = header.library_button.bounds.h + 2
+            library_button.bounds.h = s.window_header.library_button.bounds.h + 2
             library_border_color = og.ORANGE
         }
 
@@ -60,13 +59,13 @@ draw_header :: proc() {
 
     // Playlist button
     {
-        header.playlist_button.bounds.x = 105
-        header.playlist_button.bounds.y = header.library_button.bounds.y
-        playlist_btn := header.playlist_button
+        s.window_header.playlist_button.bounds.x = s.window_header.library_button.bounds.x + s.window_header.library_button.bounds.w + 10
+        s.window_header.playlist_button.bounds.y = btn_y
+        playlist_btn := s.window_header.playlist_button
 
         playlist_border_color := LIGHT_GRAY
-        if header.playlist_button.is_active {
-            playlist_btn.bounds.h = header.playlist_button.bounds.h + 2
+        if s.window_header.playlist_button.is_active {
+            playlist_btn.bounds.h = s.window_header.playlist_button.bounds.h + 2
             playlist_border_color = og.ORANGE
         }
 
@@ -158,9 +157,19 @@ draw_sidebar :: proc() {
 
     // Vertical line
     if s.sidebar.hovering_resize_trigger {
-        og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, LINE_THICKNESS, s.sidebar.bounds.h}, TEXT_COLOR)
+        og.draw_rect_ex({
+            s.sidebar.bounds.w,
+            s.sidebar.bounds.y,
+            LINE_THICKNESS,
+            s.sidebar.bounds.h
+        }, TEXT_COLOR)
     } else {
-        og.draw_rect_ex({s.sidebar.bounds.w, s.sidebar.bounds.y, LINE_THICKNESS, s.sidebar.bounds.h}, LIGHT_GRAY)
+        og.draw_rect_ex({
+            s.sidebar.bounds.w,
+            s.sidebar.bounds.y,
+            LINE_THICKNESS,
+            s.sidebar.bounds.h
+        }, LIGHT_GRAY)
     }
 }
 

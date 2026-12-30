@@ -149,6 +149,7 @@ handle_mouse_click :: proc(event: sdl.Event) {
                 handle_library_btn_pressed()
                 return
             }
+
             if sdl.PointInRectFloat({event.button.x, event.button.y}, s.window_header.playlist_button.bounds) {
                 handle_playlist_btn_pressed()
                 return
@@ -156,7 +157,6 @@ handle_mouse_click :: proc(event: sdl.Event) {
 
             // Handle sidebar mouse click
             if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.bounds) {
-
                 // TODO: add the list inside of a artist_list_view bounds
                 handle_artist_selected({event.button.x, event.button.y})
             }
