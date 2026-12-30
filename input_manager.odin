@@ -319,19 +319,15 @@ handle_prev_track :: proc() {
 }
 
 handle_library_btn_pressed :: proc() {
-    fmt.println("Library")
     s.window_header.library_button.is_active = true
     s.window_header.playlist_button.is_active = false
-    s.selected_artist_idx = nil
-    s.list_view.rebuild_rows = true
+    //s.selected_artist_idx = 0
+    //s.list_view.rebuild_rows = true
 }
 
 handle_playlist_btn_pressed :: proc() {
-    fmt.println("Playlist")
     s.window_header.playlist_button.is_active = true
     s.window_header.library_button.is_active = false
-
-    //s.list_view.rebuild_rows = true
 }
 
 handle_track_seek :: proc(mouse: sdl.FPoint) {

@@ -285,7 +285,7 @@ App_State :: struct {
 
     currently_playing_track: ^Track,
 
-    selected_artist_idx: Maybe(i32),
+    selected_artist_idx: i32,
     selected_album_idx: Maybe(i32),
 
     album_art_cache: Album_Art_Cache,
@@ -505,7 +505,7 @@ window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> s
 
     // 30 header heigth
     // @TODO: 400 MAGIC NR
-    if p.y < 30 && p.x > 400 do return .DRAGGABLE
+    if p.y < 30 && p.x > 250 do return .DRAGGABLE
 
     if top && left     do return .RESIZE_TOPLEFT
     if top && right    do return .RESIZE_TOPRIGHT
@@ -558,17 +558,10 @@ build_track_list_view_rows :: proc(reset_scroll: bool = false) {
     pos_x := list_view_album_row_x()
     pos_y := s.list_view.bounds.y
 
-    // Artist selected
-    filter_by_artist := false
-    selected_artist: Artist_List_Item
-
-    if artist_idx, ok := s.selected_artist_idx.?; ok {
-        selected_artist = s.artists[artist_idx]
-        filter_by_artist = true
-    }
+    selected_artist := s.artists[s.selected_artist_idx]
 
     for &a, a_idx in s.albums {
-        if filter_by_artist && selected_artist.artist_name != a.artist {
+        if s.selected_artist_idx > 0 && selected_artist.artist_name != a.artist {
             continue
         }
 
@@ -698,7 +691,20 @@ create_artist_list_items :: proc(){
     tmp_artists: map[string]i32
     defer delete(tmp_artists)
 
-    pos_y : f32 = s.sidebar.bounds.y + HEADER_HEIGHT + 20
+    pos_y : f32 = s.sidebar.bounds.y + HEADER_HEIGHT + 10
+
+    // Show all option
+    item_bounds := og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
+    show_all_item := Artist_List_Item{
+        expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_BTN_SIZE, EXPAND_BTN_SIZE},
+        bounds = item_bounds,
+        text_pos_y = center_text_y(item_bounds),
+        artist_name = "Show all",
+        album_count = i32(len(s.albums))
+    }
+    append(&s.artists, show_all_item)
+    pos_y += LIST_VIEW_ROW_HEIGHT
+
     for &album in s.albums {
         artist_idx, exists := tmp_artists[album.artist]
         if exists {
@@ -706,7 +712,7 @@ create_artist_list_items :: proc(){
             artist.album_count += 1 
             append(&artist.artist_albums, &album)
         } else {
-            item_bounds := og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
+            item_bounds = og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
 
             new_item := Artist_List_Item{
                 expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_BTN_SIZE, EXPAND_BTN_SIZE},

@@ -11,10 +11,8 @@ PADDING_RIGHT :: 5
 
 draw :: proc() {
     draw_header()
-
     draw_sidebar()
     draw_track_list()
-
     draw_player_controls()
     draw_footer()
 
@@ -127,18 +125,13 @@ draw_sidebar :: proc() {
 
     og.draw_rect_ex(s.sidebar.bounds, BG_COLOR)
 
-    // TODO: Music button tests
-    /*draw_button(s.sidebar.library_button)
-    draw_button(s.sidebar.playlist_button)*/
-
     // render artist list
     {
         og.text_batch_begin(&s.default_font)
         {
-            selected_idx, selected := s.selected_artist_idx.?
             for &a, i in s.artists {
                 txt_color := TEXT_COLOR
-                if selected && i32(i) == selected_idx {
+                if i32(i) == s.selected_artist_idx {
                     og.draw_rect_ex({a.bounds.x, a.bounds.y, s.sidebar.bounds.w-10, a.bounds.h}, TEXT_COLOR, {5,5,5,5})
                     txt_color = og.BLACK
                 }
@@ -460,6 +453,4 @@ format_seconds :: proc(sec: f32) -> (m: i32, s: i32) {
     m = i32(sec) / 60
     s = i32(sec) % 60
     return m, s
-
-
 }
