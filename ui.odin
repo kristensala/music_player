@@ -28,29 +28,58 @@ draw :: proc() {
 }
 
 draw_header :: proc() {
+    header := &s.window_header
     og.draw_rect_ex(s.window_header.bounds, LESS_DARK_GRAY)
 
-    //draw_button(s.sidebar.playlist_button)
-
-    // line
+    // header bottom line
     b := s.window_header.bounds
     og.draw_rect_ex({0, b.y + b.h - LINE_THICKNESS, b.w, LINE_THICKNESS}, og.ORANGE)
 
-    btn := s.sidebar.library_button
-    btn.bounds = og.Rect{
-        s.sidebar.library_button.bounds.x,
-        s.sidebar.library_button.bounds.y,
-        s.sidebar.library_button.bounds.w,
-        s.sidebar.library_button.bounds.h + 2
-    }
-    og.draw_rect_ex({
-        btn.bounds.x-LINE_THICKNESS,
-        btn.bounds.y-LINE_THICKNESS,
-        btn.bounds.w + 2*LINE_THICKNESS, 
-        btn.bounds.h
-    }, og.ORANGE, {6, 6, 0, 0})
+    btn_y :: 6.5
+    // Library button
+    {
+        header.library_button.bounds.x = 10
+        header.library_button.bounds.y = btn_y
+        library_button := header.library_button
 
-    draw_button(btn)
+        library_border_color := LIGHT_GRAY
+        if library_button.is_active {
+            library_button.bounds.h = header.library_button.bounds.h + 2
+            library_border_color = og.ORANGE
+        }
+
+        og.draw_rect_ex({
+            library_button.bounds.x-LINE_THICKNESS,
+            library_button.bounds.y-LINE_THICKNESS,
+            library_button.bounds.w + 2*LINE_THICKNESS, 
+            library_button.bounds.h
+        }, library_border_color, {6, 6, 0, 0})
+
+        draw_button(library_button)
+    }
+
+    // Playlist button
+    {
+        header.playlist_button.bounds.x = 105
+        header.playlist_button.bounds.y = header.library_button.bounds.y
+        playlist_btn := header.playlist_button
+
+        playlist_border_color := LIGHT_GRAY
+        if header.playlist_button.is_active {
+            playlist_btn.bounds.h = header.playlist_button.bounds.h + 2
+            playlist_border_color = og.ORANGE
+        }
+
+        og.draw_rect_ex({
+            playlist_btn.bounds.x-LINE_THICKNESS,
+            playlist_btn.bounds.y-LINE_THICKNESS,
+            playlist_btn.bounds.w + 2*LINE_THICKNESS, 
+            playlist_btn.bounds.h
+        }, playlist_border_color, {6, 6, 0, 0})
+
+        draw_button(playlist_btn)
+    }
+
 
     // @TODO
     // Window control buttons

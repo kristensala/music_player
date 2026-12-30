@@ -4,6 +4,8 @@ import "core:fmt"
 import sdl "vendor:sdl3"
 import ma "vendor:miniaudio"
 
+SCROLL_INCREMENT :: 5
+
 handle_key_down :: proc(e: sdl.Event) {
     s.context_menu.is_open = false
 
@@ -46,14 +48,14 @@ handle_mouse_scroll :: proc(event: sdl.Event) {
                     return
                 }
 
-                s.list_view.scroll_offset_idx += 5
+                s.list_view.scroll_offset_idx += SCROLL_INCREMENT
                 s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
             }
 
             if up && len(s.list_view.data) > 0 {
-                res := s.list_view.scroll_offset_idx - 5
+                res := s.list_view.scroll_offset_idx - SCROLL_INCREMENT
                 if res >= 0 {
-                    s.list_view.scroll_offset_idx -= 5
+                    s.list_view.scroll_offset_idx -= SCROLL_INCREMENT
                     s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
                 } else {
                     s.list_view.scroll_offset_idx = 0
@@ -143,8 +145,12 @@ handle_mouse_click :: proc(event: sdl.Event) {
                 }
             }
 
-            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.library_button.bounds) {
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.window_header.library_button.bounds) {
                 handle_library_btn_pressed()
+                return
+            }
+            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.window_header.playlist_button.bounds) {
+                handle_playlist_btn_pressed()
                 return
             }
 
@@ -313,9 +319,19 @@ handle_prev_track :: proc() {
 }
 
 handle_library_btn_pressed :: proc() {
-    s.sidebar.library_button.is_active = true
+    fmt.println("Library")
+    s.window_header.library_button.is_active = true
+    s.window_header.playlist_button.is_active = false
     s.selected_artist_idx = nil
     s.list_view.rebuild_rows = true
+}
+
+handle_playlist_btn_pressed :: proc() {
+    fmt.println("Playlist")
+    s.window_header.playlist_button.is_active = true
+    s.window_header.library_button.is_active = false
+
+    //s.list_view.rebuild_rows = true
 }
 
 handle_track_seek :: proc(mouse: sdl.FPoint) {

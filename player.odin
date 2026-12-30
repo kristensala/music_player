@@ -102,7 +102,10 @@ Button :: struct {
 }
 
 Window_Header :: struct {
-    bounds: og.Rect
+    bounds: og.Rect,
+
+    library_button: Button,
+    playlist_button: Button,
 }
 
 Sidebar :: struct {
@@ -112,8 +115,6 @@ Sidebar :: struct {
     resize_trigger_bounds: og.Rect,
     hovering_resize_trigger: bool,
 
-    library_button: Button,
-    playlist_button: Button,
     artist_list_view: og.Rect // TODO: impl
 }
 
@@ -967,7 +968,7 @@ get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
     return row_idx, false
 }
 
-create_button :: proc(label: string, pos: og.Vec2, is_active: bool = false) -> Button {
+create_button :: proc(label: string, is_active: bool = false) -> Button {
     text := og.create_text(&s.default_font, label)
 
     padding_horiz :: 20
@@ -977,7 +978,7 @@ create_button :: proc(label: string, pos: og.Vec2, is_active: bool = false) -> B
         text = text,
         is_active = is_active,
         bounds = og.Rect{
-            pos.x, pos.y, 2*padding_horiz + text.width, 2*padding_vert + text.height
+            0, 0, 2*padding_horiz + text.width, 2*padding_vert + text.height
         }
     }
 
@@ -986,9 +987,8 @@ create_button :: proc(label: string, pos: og.Vec2, is_active: bool = false) -> B
 
 // Create elements which's size does not change ever
 layout_create_static :: proc() {
-    s.sidebar.library_button = create_button("Library", {10, 6.5}, true)
-    fmt.println(s.sidebar.library_button.bounds)
-    //s.sidebar.playlist_button = create_button("Playlists")
+    s.window_header.library_button = create_button("Library", true)
+    s.window_header.playlist_button = create_button("Playlists")
 
     s.context_menu.bounds = og.Rect{0,0, 150, 200}
 
