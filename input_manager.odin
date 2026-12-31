@@ -6,19 +6,48 @@ import ma "vendor:miniaudio"
 
 SCROLL_INCREMENT :: 5
 
+handle_text_input :: proc(e: sdl.Event) {
+    input := string(e.text.text)
+    if s.command_palette.is_open && len(input) > 0 {
+        // @note: rune(input[0]) works only for ASCII 
+        inject_at(&s.command_palette.input, s.command_palette.cursor_pos_in_input, rune(input[0]))
+        s.command_palette.cursor_pos_in_input += 1
+    }
+}
+
 handle_key_down :: proc(e: sdl.Event) {
     s.context_menu.is_open = false
 
     if s.command_palette.is_open {
         if e.key.key == sdl.K_ESCAPE {
             s.command_palette.is_open = false
+
+            s.command_palette.cursor_pos_in_input = 0
+            clear(&s.command_palette.input)
+        }
+        if e.key.key == sdl.K_BACKSPACE {
+            if s.command_palette.cursor_pos_in_input > 0 {
+                ordered_remove(&s.command_palette.input, s.command_palette.cursor_pos_in_input-1)
+                s.command_palette.cursor_pos_in_input -= 1
+            }
+        }
+
+        // Move cursor with arrow keys
+        if e.key.key == sdl.K_LEFT {
+            if s.command_palette.cursor_pos_in_input > 0 {
+                s.command_palette.cursor_pos_in_input -= 1
+            }
+        }
+        if e.key.key == sdl.K_RIGHT {
+            if s.command_palette.cursor_pos_in_input < i32(len(s.command_palette.input)) {
+                s.command_palette.cursor_pos_in_input += 1
+            }
         }
         return
     }
 
     mod := e.key.mod
     key := e.key.key
-    //fmt.println(mod, key)
 
     // Main view if command palette is not open
     if !s.command_palette.is_open {
@@ -341,6 +370,9 @@ handle_track_seek :: proc(mouse: sdl.FPoint) {
 
 handle_input_events :: proc(event: sdl.Event) {
     #partial switch event.type {
+    case .TEXT_INPUT:
+        handle_text_input(event)
+        break
     case .KEY_DOWN:
         handle_key_down(event)
         break

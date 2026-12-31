@@ -29,6 +29,7 @@ REPEAT_ONE_ICON :: #load("assets/repeat-one.png")
 FORWARD_ICON :: #load("assets/forward-step.png")
 BACKWARD_ICON :: #load("assets/backward-step.png")
 ANGLE_RIGHT_ICON :: #load("assets/angle-right.png")
+SEARCH_ICON :: #load("assets/search.png")
 
 WINDOW_CLOSE_ICON :: #load("assets/xmark.png")
 WINDOW_MAXIMIZE_ICON :: #load("assets/window-maximize.png")
@@ -86,40 +87,12 @@ Album :: struct {
     tracks: [dynamic]^Track,
 }
 
-Context_Menu :: struct {
-    bounds: og.Rect,
-    is_open: bool,
-    track: ^Track,
-}
-
-Command_Palette :: struct {
-    bounds: og.Rect,
-    is_open: bool,
-}
-
 Button :: struct {
     bounds: og.Rect,
     text: og.Text,
     is_active: bool
 }
 
-Window_Header :: struct {
-    bounds: og.Rect,
-
-    library_button: Button,
-    playlist_button: Button,
-}
-
-Sidebar :: struct {
-    bounds: og.Rect,
-    // Invisible bounds to detect when the
-    // mouse is over the line to resize the side panel
-    resize_trigger_bounds: og.Rect,
-    hovering_resize_trigger: bool,
-
-    artist_list_view: og.Rect, // TODO: impl
-    playlist_list_view: og.Rect, // TODO: impl
-}
 
 Column :: struct {
     bounds: og.Rect,
@@ -217,20 +190,6 @@ Player_Control_Btn :: enum {
     ProgressBar
 }
 
-Player_Controls_Panel :: struct {
-    bounds: og.Rect,
-    currently_playing_bounds: og.Rect,
-    progress_bar: og.Rect,
-    
-    hovering_button: Maybe(Player_Control_Btn),
-
-    play_pause_btn: og.Rect,
-    next_track_btn: og.Rect,
-    previous_track_btn: og.Rect,
-    shuffle_btn: og.Rect,
-    repeat_btn: og.Rect,
-}
-
 Asset :: struct {
     play_icon_texture: og.Texture,
     pause_icon_texture: og.Texture,
@@ -242,6 +201,7 @@ Asset :: struct {
     forward_icon_texture: og.Texture,
     backward_icon_texture: og.Texture,
     angle_right_icon_texture: og.Texture,
+    search_icon_texture: og.Texture,
 
     window_close_icon_texture: og.Texture,
     window_maximize_icon_texture: og.Texture,
@@ -510,6 +470,10 @@ load_assets :: proc() {
     texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_MINIMIZE_ICON), i32(len(WINDOW_MINIMIZE_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.window_minimize_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(SEARCH_ICON), i32(len(SEARCH_ICON)), ICON_SIZE)
+    assert(texture_loaded)
+    s.asset.search_icon_texture = texture
 }
 
 @(private = "file")
@@ -810,6 +774,7 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.repeat_queue_icon_texture)
     og.destroy_texture(&s.asset.repeat_one_icon_texture)
     og.destroy_texture(&s.asset.angle_right_icon_texture)
+    og.destroy_texture(&s.asset.search_icon_texture)
 
     og.destroy_texture(&s.asset.window_close_icon_texture)
     og.destroy_texture(&s.asset.window_maximize_icon_texture)
@@ -844,6 +809,8 @@ shutdown :: proc() {
         }
         delete(s.tracks)
     }
+
+    delete(s.command_palette.input)
 
     free(s)
 }

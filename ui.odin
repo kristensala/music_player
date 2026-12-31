@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:unicode/utf8"
 
 import gl "vendor:OpenGL"
 import ma "vendor:miniaudio"
@@ -9,6 +10,52 @@ import og "ogui"
 LINE_THICKNESS :: 1
 PADDING_RIGHT :: 5
 DEFAULT_RADIUS :: og.Vec4{5, 5, 5, 5}
+
+Player_Controls_Panel :: struct {
+    bounds: og.Rect,
+    currently_playing_bounds: og.Rect,
+    progress_bar: og.Rect,
+    
+    hovering_button: Maybe(Player_Control_Btn),
+
+    play_pause_btn: og.Rect,
+    next_track_btn: og.Rect,
+    previous_track_btn: og.Rect,
+    shuffle_btn: og.Rect,
+    repeat_btn: og.Rect,
+}
+
+Window_Header :: struct {
+    bounds: og.Rect,
+    library_button: Button,
+    playlist_button: Button,
+}
+
+Sidebar :: struct {
+    bounds: og.Rect,
+    // Invisible bounds to detect when the
+    // mouse is over the line to resize the side panel
+    resize_trigger_bounds: og.Rect,
+    hovering_resize_trigger: bool,
+
+    artist_list_view: og.Rect, // TODO: impl
+    playlist_list_view: og.Rect, // TODO: impl
+}
+
+Context_Menu :: struct {
+    bounds: og.Rect,
+    is_open: bool,
+    track: ^Track,
+}
+
+Command_Palette :: struct {
+    bounds: og.Rect,
+    is_open: bool,
+
+    text_input: og.Rect,
+    input: [dynamic]rune,
+    cursor_pos_in_input: i32,
+}
 
 draw :: proc() {
     draw_header()
@@ -114,7 +161,10 @@ draw_footer :: proc() {
         LINE_THICKNESS
     }, og.ORANGE)
 
-    og.draw_text(fmt.tprintf("Tracks: %i   Albums: %i", len(s.tracks), len(s.albums)), {s.footer.x+10, s.footer.y+5}, TEXT_COLOR, &s.default_font)
+    // len(s.artists) - 1 because the first option in the artist list is "Show all"
+    og.draw_text(
+        fmt.tprintf("Tracks: %i   Albums: %i   Artists: %i", len(s.tracks), len(s.albums), len(s.artists)-1),
+        {s.footer.x+10, s.footer.y+5}, TEXT_COLOR, &s.default_font)
 }
 
 // Position is set during input. See `input_manager.odin`
@@ -141,12 +191,21 @@ draw_sidebar :: proc() {
             for &a, i in s.artists {
                 txt_color := TEXT_COLOR
                 if i32(i) == s.selected_artist_idx {
-                    og.draw_rect_ex({a.bounds.x, a.bounds.y, s.sidebar.bounds.w-10, a.bounds.h}, TEXT_COLOR, DEFAULT_RADIUS)
+                    og.draw_rect_ex({
+                        a.bounds.x,
+                        a.bounds.y,
+                        s.sidebar.bounds.w-10,
+                        a.bounds.h
+                    }, TEXT_COLOR, DEFAULT_RADIUS)
                     txt_color = og.BLACK
                 }
 
-                og.draw_texture(s.asset.angle_right_icon_texture, {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
-                og.text_batch_add(&s.default_font, 
+                og.draw_texture(
+                    s.asset.angle_right_icon_texture,
+                    {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
+
+                og.text_batch_add(
+                    &s.default_font, 
                     fmt.bprintf(a.display_text[:], "%s (%i)", a.artist_name, a.album_count),
                     {a.bounds.x + text_padding_left, a.text_pos_y},
                     txt_color)
@@ -391,6 +450,7 @@ draw_track_list :: proc() {
                         text_color = og.BLACK
                     } 
 
+                    // TODO: if text is longer than the provided max_width then draw text with three dots in the end
                     og.text_batch_add(&s.default_font, row.track.title, {text_x, text_y}, text_color, 450)
                     og.text_batch_add(&s.default_font, row.track.artist, {text_x + 500, text_y}, text_color, 450)
                     og.text_batch_add(&s.default_font, row.track.album_title, {text_x + 1000, text_y}, text_color, 450)
@@ -403,7 +463,7 @@ draw_track_list :: proc() {
     scissor_end()
 }
 
-// TODO: animate text if it does not fit
+// TODO: animate text if it does not fit?
 draw_currently_playing_track :: proc() {
     if s.currently_playing_track == nil do return
 
@@ -441,8 +501,76 @@ draw_command_palette :: proc() {
         f32(element.bounds.w+(2*border_width)),
         f32(element.bounds.h+(2*border_width))
     }
-    og.draw_rect_ex(bg, ACCENT_COLOR, {10, 10, 10, 10})
+    og.draw_rect_ex(bg, TEXT_COLOR, {10, 10, 10, 10})
     og.draw_rect_ex(element.bounds, BG_COLOR, {10, 10, 10, 10})
+
+    // Content
+    scissor_start(
+        i32(element.bounds.x),
+        i32(element.bounds.y),
+        i32(element.bounds.w),
+        i32(element.bounds.h))
+    {
+        text_input := og.Rect{
+            element.bounds.x,
+            element.bounds.y,
+            element.bounds.w,
+            40
+        }
+        s.command_palette.text_input = text_input
+
+        // Bottom line
+        og.draw_rect_ex({
+            text_input.x,
+            text_input.y + text_input.h,
+            text_input.w,
+            LINE_THICKNESS
+        }, TEXT_COLOR)
+
+        text_x := text_input.x + 40
+        text_y := text_input.y + 10
+
+        og.draw_texture(
+            s.asset.search_icon_texture,
+            {
+                text_input.x + 10,
+                text_input.y + 10,
+                20, 20
+            })
+        if len(s.command_palette.input) == 0 {
+            // Placeholder
+            og.draw_text("Search artists and albums", {text_x, text_y}, LIGHT_GRAY, &s.default_font)
+        } else {
+            temp_str := utf8.runes_to_string(s.command_palette.input[:], context.temp_allocator)
+            og.draw_text(temp_str, {text_x, text_y}, TEXT_COLOR, &s.default_font)
+        }
+
+        // Cursor
+        {
+            // Calculate cursor position
+            cursor_x := text_x
+            for r, i in s.command_palette.input {
+                if s.command_palette.cursor_pos_in_input == i32(i) {
+                    break
+                }
+
+                if glyph, ok := og.get_glyph(&s.default_font, r); ok {
+                    cursor_x += glyph.advance
+                }
+
+            }
+            cursor := og.Rect{
+                cursor_x,
+                text_input.y + 10,
+                2,
+                20
+            }
+            og.draw_rect_ex(cursor, TEXT_COLOR)
+        }
+
+    }
+    scissor_end()
+
 }
 
 // gl.Scissor reads 0 coors from bottom left
