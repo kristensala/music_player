@@ -8,6 +8,7 @@ import og "ogui"
 
 LINE_THICKNESS :: 1
 PADDING_RIGHT :: 5
+DEFAULT_RADIUS :: og.Vec4{5, 5, 5, 5}
 
 draw :: proc() {
     draw_header()
@@ -41,6 +42,7 @@ draw_header :: proc() {
 
         library_border_color := LIGHT_GRAY
         if library_button.is_active {
+            // Increase the height to hide the header bottom border under the button
             library_button.bounds.h = s.window_header.library_button.bounds.h + 2
             library_border_color = og.ORANGE
         }
@@ -52,17 +54,19 @@ draw_header :: proc() {
             library_button.bounds.h
         }, library_border_color, {6, 6, 0, 0})
 
-        draw_button(library_button)
+        draw_header_button(library_button)
     }
 
     // Playlist button
     {
+        // Move relative to the library button
         s.window_header.playlist_button.bounds.x = s.window_header.library_button.bounds.x + s.window_header.library_button.bounds.w + 10
         s.window_header.playlist_button.bounds.y = btn_y
         playlist_btn := s.window_header.playlist_button
 
         playlist_border_color := LIGHT_GRAY
         if s.window_header.playlist_button.is_active {
+            // Increase the height to hide the header bottom border under the button
             playlist_btn.bounds.h = s.window_header.playlist_button.bounds.h + 2
             playlist_border_color = og.ORANGE
         }
@@ -74,15 +78,15 @@ draw_header :: proc() {
             playlist_btn.bounds.h
         }, playlist_border_color, {6, 6, 0, 0})
 
-        draw_button(playlist_btn)
+        draw_header_button(playlist_btn)
     }
 
 
-    // @TODO
+    // @TODO: currently randomly positioned; Just for visuals, they don't do anything
     // Window control buttons
     {
         og.draw_texture(s.asset.window_close_icon_texture, {
-            f32(s.window_width) - s.asset.window_close_icon_texture.width - 10,
+            f32(s.window_width) - s.asset.window_close_icon_texture.width,
             5,
             20,20
         })
@@ -113,39 +117,43 @@ draw_footer :: proc() {
     og.draw_text(fmt.tprintf("Tracks: %i   Albums: %i", len(s.tracks), len(s.albums)), {s.footer.x+10, s.footer.y+5}, TEXT_COLOR, &s.default_font)
 }
 
+// Position is set during input. See `input_manager.odin`
 draw_context_menu :: proc() {
+    s.context_menu.bounds.w = 150
+    s.context_menu.bounds.h = 200
+
     og.draw_rect_ex(s.context_menu.bounds, TEXT_COLOR, {10, 10, 10, 10})
 }
 
 draw_sidebar :: proc() {
+    // Scissor width-5 because I want to cut the text slightly before the vertical line
     scissor_start(i32(s.sidebar.bounds.x),
         i32(s.sidebar.bounds.y),
         i32(s.sidebar.bounds.w-5),
         i32(s.sidebar.bounds.h))
-
-    og.draw_rect_ex(s.sidebar.bounds, BG_COLOR)
-
-    // render artist list
     {
+        og.draw_rect_ex(s.sidebar.bounds, BG_COLOR)
+
+        // render artist list
+        text_padding_left :: 30
         og.text_batch_begin(&s.default_font)
         {
             for &a, i in s.artists {
                 txt_color := TEXT_COLOR
                 if i32(i) == s.selected_artist_idx {
-                    og.draw_rect_ex({a.bounds.x, a.bounds.y, s.sidebar.bounds.w-10, a.bounds.h}, TEXT_COLOR, {5,5,5,5})
+                    og.draw_rect_ex({a.bounds.x, a.bounds.y, s.sidebar.bounds.w-10, a.bounds.h}, TEXT_COLOR, DEFAULT_RADIUS)
                     txt_color = og.BLACK
                 }
 
                 og.draw_texture(s.asset.angle_right_icon_texture, {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
                 og.text_batch_add(&s.default_font, 
                     fmt.bprintf(a.display_text[:], "%s (%i)", a.artist_name, a.album_count),
-                    {a.bounds.x + 30, a.text_pos_y},
+                    {a.bounds.x + text_padding_left, a.text_pos_y},
                     txt_color)
             }
         }
         og.text_batch_draw(&s.default_font)
     }
-
     scissor_end()
 
     // Vertical line
@@ -183,89 +191,105 @@ draw_player_controls :: proc() {
     {
         hovering_button, is_hovering := s.player_controls_panel.hovering_button.?
         if is_hovering {
-            switch hovering_button {
+            #partial switch hovering_button {
             case .Next:
-                og.draw_rect_ex(e.next_track_btn, LIGHT_GRAY, {5,5,5,5})
+                og.draw_rect_ex(e.next_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
                 break
             case .Prev:
-                og.draw_rect_ex(e.previous_track_btn, LIGHT_GRAY, {5,5,5,5})
+                og.draw_rect_ex(e.previous_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
                 break
             case .Play_Pause:
-                og.draw_rect_ex(e.play_pause_btn, LIGHT_GRAY, {5,5,5,5})
+                og.draw_rect_ex(e.play_pause_btn, LIGHT_GRAY, DEFAULT_RADIUS)
                 break
             case .Shuffle:
-                og.draw_rect_ex(e.shuffle_btn, LIGHT_GRAY, {5,5,5,5})
+                og.draw_rect_ex(e.shuffle_btn, LIGHT_GRAY, DEFAULT_RADIUS)
                 break
             case .Repeat:
-                og.draw_rect_ex(e.repeat_btn, LIGHT_GRAY, {5,5,5,5})
+                og.draw_rect_ex(e.repeat_btn, LIGHT_GRAY, DEFAULT_RADIUS)
                 break
             }
         }
 
-        aw := s.asset.play_icon_texture.width
-        ah := s.asset.play_icon_texture.height
-        e.play_pause_btn = og.Rect{
-            e.bounds.x + f32(s.window_width / 2) - aw/2,
-            e.bounds.y + 30,
-            aw,
-            ah
-        }
-        if s.audio_state == .Playing {
-            og.draw_texture(s.asset.pause_icon_texture, e.play_pause_btn)
-        } else {
-            og.draw_texture(s.asset.play_icon_texture, e.play_pause_btn)
+        margin_y :: 30
+
+        // Play pause btn
+        {
+            aw := s.asset.play_icon_texture.width
+            ah := s.asset.play_icon_texture.height
+            e.play_pause_btn = og.Rect{
+                e.bounds.x + f32(s.window_width / 2) - aw/2,
+                e.bounds.y + margin_y,
+                aw,
+                ah
+            }
+            if s.audio_state == .Playing {
+                og.draw_texture(s.asset.pause_icon_texture, e.play_pause_btn)
+            } else {
+                og.draw_texture(s.asset.play_icon_texture, e.play_pause_btn)
+            }
         }
 
-        aw = s.asset.backward_icon_texture.width
-        ah = s.asset.backward_icon_texture.height
-        e.previous_track_btn = og.Rect{
-            e.play_pause_btn.x - aw/2 - 30,
-            e.bounds.y + 30,
-            aw,
-            ah
-        }
-        og.draw_texture(s.asset.backward_icon_texture, e.previous_track_btn)
-
-        aw = s.asset.forward_icon_texture.width
-        ah = s.asset.forward_icon_texture.height
-        e.next_track_btn = og.Rect{
-            e.play_pause_btn.x + aw/2 + 30,
-            e.bounds.y + 30,
-            aw,
-            ah
-        }
-        og.draw_texture(s.asset.forward_icon_texture, e.next_track_btn)
-
-        aw = s.asset.shuffle_icon_texture.width
-        ah = s.asset.shuffle_icon_texture.height
-        e.shuffle_btn = og.Rect{
-            e.play_pause_btn.x - aw/2 - 3*25,
-            e.bounds.y + 30,
-            aw,
-            ah
-        }
-        if s.is_track_queue_shuffeled {
-            og.draw_texture(s.asset.shuffle_active_icon_texture, e.shuffle_btn)
-        } else {
-            og.draw_texture(s.asset.shuffle_icon_texture, e.shuffle_btn)
+        // Prev track btn
+        {
+            aw := s.asset.backward_icon_texture.width
+            ah := s.asset.backward_icon_texture.height
+            e.previous_track_btn = og.Rect{
+                e.play_pause_btn.x - aw/2 - 30,
+                e.bounds.y + margin_y,
+                aw,
+                ah
+            }
+            og.draw_texture(s.asset.backward_icon_texture, e.previous_track_btn)
         }
 
-        aw = s.asset.repeat_icon_texture.width
-        ah = s.asset.repeat_icon_texture.height
-        e.repeat_btn = og.Rect{
-            e.play_pause_btn.x + aw/2 + 3*25,
-            e.bounds.y + 30,
-            aw,
-            ah
+        // Next track btn
+        {
+            aw := s.asset.forward_icon_texture.width
+            ah := s.asset.forward_icon_texture.height
+            e.next_track_btn = og.Rect{
+                e.play_pause_btn.x + aw/2 + 30,
+                e.bounds.y + margin_y,
+                aw,
+                ah
+            }
+            og.draw_texture(s.asset.forward_icon_texture, e.next_track_btn)
         }
 
+        // Shuffle btn
+        {
+            aw := s.asset.shuffle_icon_texture.width
+            ah := s.asset.shuffle_icon_texture.height
+            e.shuffle_btn = og.Rect{
+                e.play_pause_btn.x - aw/2 - 3*25,
+                e.bounds.y + margin_y,
+                aw,
+                ah
+            }
+            if s.is_track_queue_shuffeled {
+                og.draw_texture(s.asset.shuffle_active_icon_texture, e.shuffle_btn)
+            } else {
+                og.draw_texture(s.asset.shuffle_icon_texture, e.shuffle_btn)
+            }
+        }
 
-        if s.playback_mode == .Repeat_Queue {
-            og.draw_texture(s.asset.repeat_queue_icon_texture, e.repeat_btn)
-        } else if s.playback_mode == .Repeat_One {
-            og.draw_texture(s.asset.repeat_one_icon_texture, e.repeat_btn)
-        } else {
-            og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
+        // Repeat btn
+        {
+            aw := s.asset.repeat_icon_texture.width
+            ah := s.asset.repeat_icon_texture.height
+            e.repeat_btn = og.Rect{
+                e.play_pause_btn.x + aw/2 + 3*25,
+                e.bounds.y + margin_y,
+                aw,
+                ah
+            }
+
+            if s.playback_mode == .Repeat_Queue {
+                og.draw_texture(s.asset.repeat_queue_icon_texture, e.repeat_btn)
+            } else if s.playback_mode == .Repeat_One {
+                og.draw_texture(s.asset.repeat_one_icon_texture, e.repeat_btn)
+            } else {
+                og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
+            }
         }
     }
 
@@ -284,6 +308,7 @@ draw_player_controls :: proc() {
 
         // time
         if s.currently_playing_track != nil {
+            // Current track progress
             current_min := i32(cursor) / 60
             current_sec := i32(cursor) % 60
             og.draw_text(
@@ -292,7 +317,9 @@ draw_player_controls :: proc() {
                 TEXT_COLOR,
                 &s.default_font)
 
-            min, sec := format_seconds(s.ma_sound_length_in_seconds)
+            // Total track time
+            min := i32(s.ma_sound_length_in_seconds) / 60
+            sec := i32(s.ma_sound_length_in_seconds) % 60
             og.draw_text(
                 fmt.tprintf("%d:%02d", min, sec),
                 {pb.x + pb.w + 10, pb.y - (s.default_font.line_height / 2)},
@@ -346,7 +373,7 @@ draw_track_list :: proc() {
                 if row.type == .Track {
                     album_track_count += 1
                     color := album_track_count % 2 == 0 ? BG_COLOR : LESS_DARK_GRAY
-                    og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}, color, {5,5,5,5})
+                    og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}, color, DEFAULT_RADIUS)
 
                     // center text relative to row bounds
                     text_y := ((row.bounds.h - s.default_font.line_height) / 2) + pos_y
@@ -360,7 +387,7 @@ draw_track_list :: proc() {
 
                     // hover highlight
                     if i32(i) == s.list_view.hovered_row_idx {
-                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}, og.ORANGE, {5,5,5,5})
+                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}, og.ORANGE, DEFAULT_RADIUS)
                         text_color = og.BLACK
                     } 
 
@@ -419,7 +446,8 @@ draw_command_palette :: proc() {
 }
 
 // gl.Scissor reads 0 coors from bottom left
-// this filps them to top left
+// this filps them to top left.
+// Pair with `scissor_end()`
 scissor_start :: proc(x, y, w, h: i32) {
     gl_y := s.window_height - (y + h)
     gl.Scissor(x, gl_y, w, h)
@@ -429,12 +457,11 @@ scissor_end :: proc() {
     gl.Scissor(0, 0, s.window_width, s.window_height);
 }
 
-
 center_text_y :: proc(b: og.Rect) -> f32 {
     return ((b.h - s.default_font.line_height) / 2) + b.y
 }
 
-draw_button :: proc(btn: Button) {
+draw_header_button :: proc(btn: Button) {
     btn_color := BG_COLOR
     text_color := TEXT_COLOR
 
@@ -449,8 +476,3 @@ draw_button :: proc(btn: Button) {
     og.draw_text(btn.text.value, {text_x, text_y}, text_color, btn.text.font)
 }
 
-format_seconds :: proc(sec: f32) -> (m: i32, s: i32) {
-    m = i32(sec) / 60
-    s = i32(sec) % 60
-    return m, s
-}

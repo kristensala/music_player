@@ -15,6 +15,8 @@ import sdl "vendor:sdl3"
 import gl "vendor:OpenGL"
 import ma "vendor:miniaudio"
 
+ICON_SIZE :: [2]i64{30,30}
+
 FONT_DATA :: #load("assets/Inter-Medium.ttf")
 
 PLAY_ICON :: #load("assets/play.png")
@@ -56,7 +58,7 @@ ACCENT_COLOR :: og.Color{229,148,0, 1}
 LIGHT_GRAY :: og.Color{ 100, 100, 100, 1 }
 TEXT_COLOR :: og.Color{ 200, 200, 200, 1}
 
-EXPAND_BTN_SIZE :: 20
+EXPAND_ARTIST_BTN_SIZE :: 20
 
 Track :: struct {
     title: string,
@@ -195,12 +197,24 @@ Artist_List_Item :: struct {
     hovered_row_idx: i32,
 }
 
+// TODO: use this instead
+Interactive_Element :: enum {
+    Shuffle_Btn,
+    Prev_Track_Btn,
+    Play_Pause_Btn,
+    Next_Track_Btn,
+    Repeat_Btn,
+    ProgressBar
+}
+
+// TODO: replace with Interactive_Element
 Player_Control_Btn :: enum {
     Shuffle,
     Prev,
     Play_Pause,
     Next,
-    Repeat
+    Repeat,
+    ProgressBar
 }
 
 Player_Controls_Panel :: struct {
@@ -263,8 +277,8 @@ App_State :: struct {
 
     library_path: string,
 
+    // Gui
     current_resizing_element: Resizeable_Element,
-
     command_palette: Command_Palette,
     window_header: Window_Header,
     sidebar: Sidebar,
@@ -276,8 +290,10 @@ App_State :: struct {
     /* Built on startup; After that do not modify */
     tracks: [dynamic]Track,
     albums: [dynamic]Album,
+
     artists: [dynamic]Artist_List_Item,
 
+    // Track queue
     rebuild_track_queue: bool,
     track_queue: [dynamic]^Track,
     is_track_queue_shuffeled: bool,
@@ -285,12 +301,15 @@ App_State :: struct {
 
     currently_playing_track: ^Track,
 
+    // Filters
     selected_artist_idx: i32,
     selected_album_idx: Maybe(i32),
 
+    // Album art cache
     album_art_cache: Album_Art_Cache,
     album_art_load_queue: [dynamic]Album_Idx, // ref album idx
 
+    // Audio
     ma_engine: ma.engine,
     ma_sound: ^ma.sound,
     ma_sound_length_in_seconds: f32,
@@ -347,7 +366,7 @@ main :: proc() {
     layout_create_static()
     layout_compute(true, .FIRST)
 
-    build_track_list_view_rows()
+    build_track_list_view_rows(true)
     build_track_queue()
 
     // init audio engine
@@ -365,7 +384,6 @@ main :: proc() {
         start_ns := sdl.GetTicksNS()
 
         event: sdl.Event
-        // @todo: what about WaitEvent
         for sdl.PollEvent(&event) {
             #partial switch event.type {
             case .QUIT:
@@ -373,6 +391,9 @@ main :: proc() {
                 break
             case .WINDOW_FOCUS_LOST:
                 og.set_fps(30)
+                break
+            case .WINDOW_MINIMIZED:
+                og.set_fps(1)
                 break
             case .WINDOW_FOCUS_GAINED:
                 og.set_fps(60)
@@ -419,7 +440,6 @@ update :: proc() {
 
     if s.list_view.rebuild_rows {
         build_track_list_view_rows(true)
-
         s.list_view.rebuild_rows = false
     }
 
@@ -439,55 +459,55 @@ update :: proc() {
 
 @(private = "file")
 load_assets :: proc() {
-    texture, texture_loaded := og.load_texture_from_memory(raw_data(PLAY_ICON), i32(len(PLAY_ICON)), {30, 30})
+    texture, texture_loaded := og.load_texture_from_memory(raw_data(PLAY_ICON), i32(len(PLAY_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.play_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(PAUSE_ICON), i32(len(PAUSE_ICON)), {30, 30})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(PAUSE_ICON), i32(len(PAUSE_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.pause_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(SHUFFLE_ICON), i32(len(SHUFFLE_ICON)), {30, 30})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(SHUFFLE_ICON), i32(len(SHUFFLE_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.shuffle_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_ICON), i32(len(REPEAT_ICON)), {30, 30})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_ICON), i32(len(REPEAT_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.repeat_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(BACKWARD_ICON), i32(len(BACKWARD_ICON)), {30, 30})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(BACKWARD_ICON), i32(len(BACKWARD_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.backward_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(FORWARD_ICON), i32(len(FORWARD_ICON)), {30, 30})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(FORWARD_ICON), i32(len(FORWARD_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.forward_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(SHUFFLE_ACTIVE_ICON), i32(len(SHUFFLE_ACTIVE_ICON)), ICON_SIZE)
+    assert(texture_loaded)
+    s.asset.shuffle_active_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_QUEUE_ICON), i32(len(REPEAT_QUEUE_ICON)), ICON_SIZE)
+    assert(texture_loaded)
+    s.asset.repeat_queue_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_ONE_ICON), i32(len(REPEAT_ONE_ICON)), ICON_SIZE)
+    assert(texture_loaded)
+    s.asset.repeat_one_icon_texture = texture
 
     texture, texture_loaded = og.load_texture_from_memory(raw_data(ANGLE_RIGHT_ICON), i32(len(ANGLE_RIGHT_ICON)), {20, 20})
     assert(texture_loaded)
     s.asset.angle_right_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(SHUFFLE_ACTIVE_ICON), i32(len(SHUFFLE_ACTIVE_ICON)), {20, 20})
-    assert(texture_loaded)
-    s.asset.shuffle_active_icon_texture = texture
-
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_QUEUE_ICON), i32(len(REPEAT_QUEUE_ICON)), {20, 20})
-    assert(texture_loaded)
-    s.asset.repeat_queue_icon_texture = texture
-
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(REPEAT_ONE_ICON), i32(len(REPEAT_ONE_ICON)), {20, 20})
-    assert(texture_loaded)
-    s.asset.repeat_one_icon_texture = texture
-
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_CLOSE_ICON), i32(len(WINDOW_CLOSE_ICON)), {20, 20})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_CLOSE_ICON), i32(len(WINDOW_CLOSE_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.window_close_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_MAXIMIZE_ICON), i32(len(WINDOW_MAXIMIZE_ICON)), {20, 20})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_MAXIMIZE_ICON), i32(len(WINDOW_MAXIMIZE_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.window_maximize_icon_texture = texture
 
-    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_MINIMIZE_ICON), i32(len(WINDOW_MINIMIZE_ICON)), {20, 20})
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(WINDOW_MINIMIZE_ICON), i32(len(WINDOW_MINIMIZE_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.window_minimize_icon_texture = texture
 }
@@ -696,10 +716,10 @@ create_artist_list_items :: proc(){
     // Show all option
     item_bounds := og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
     show_all_item := Artist_List_Item{
-        expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_BTN_SIZE, EXPAND_BTN_SIZE},
+        expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_ARTIST_BTN_SIZE, EXPAND_ARTIST_BTN_SIZE},
         bounds = item_bounds,
         text_pos_y = center_text_y(item_bounds),
-        artist_name = "Show all",
+        artist_name = "All albums",
         album_count = i32(len(s.albums))
     }
     append(&s.artists, show_all_item)
@@ -715,7 +735,7 @@ create_artist_list_items :: proc(){
             item_bounds = og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
 
             new_item := Artist_List_Item{
-                expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_BTN_SIZE, EXPAND_BTN_SIZE},
+                expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_ARTIST_BTN_SIZE, EXPAND_ARTIST_BTN_SIZE},
                 bounds = item_bounds,
                 text_pos_y = center_text_y(item_bounds),
                 artist_name = album.artist,
@@ -828,8 +848,7 @@ shutdown :: proc() {
     free(s)
 }
 
-// Queue is build based on rows
-// Make sure rows are built before
+// Queue is build based on rows. Make sure rows are built before `build_track_list_view_rows`
 build_track_queue :: proc() {
     clear(&s.track_queue)
 
@@ -999,12 +1018,6 @@ create_header_button :: proc(label: string, is_active: bool = false) -> Button {
 layout_create_static :: proc() {
     s.window_header.library_button = create_header_button("Library", true)
     s.window_header.playlist_button = create_header_button("Playlists")
-
-    s.context_menu.bounds = og.Rect{0,0, 150, 200}
-
-    /*s.list_view.track_title_column.bounds = og.Rect{0, 0, 500, 0}
-    s.list_view.artist_column.bounds = og.Rect{0, 0, 500, 0}
-    s.list_view.album_column.bounds = og.Rect{0, 0, 500, 0}*/
 }
 
 // Resize or reposition elements based on window size
