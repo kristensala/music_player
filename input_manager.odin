@@ -1,6 +1,5 @@
 package main
 
-import "core:fmt"
 import sdl "vendor:sdl3"
 import ma "vendor:miniaudio"
 import og "ogui"
@@ -65,116 +64,21 @@ handle_key_down :: proc(e: sdl.Event) {
 }
 
 @(private = "file")
-handle_mouse_scroll :: proc(event: sdl.Event) {
-    x, y := event.wheel.mouse_x, event.wheel.mouse_y
-    up := event.wheel.y == 1
-    down := event.wheel.y == -1
-
-    if !s.command_palette.is_open {
-        // Mouse is in track list view
-        if sdl.PointInRectFloat({x, y}, s.list_view.bounds) {
-            if down && len(s.list_view.data) > 0 {
-                last_row := s.list_view.data[len(s.list_view.data)-1]
-                actual_y := get_list_view_row_actual_y(last_row)
-                if actual_y < s.list_view.bounds.h {
-                    fmt.println("end of list view")
-                    return
-                }
-
-                s.list_view.scroll_offset_idx += SCROLL_INCREMENT
-                s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
-            }
-
-            if up && len(s.list_view.data) > 0 {
-                res := s.list_view.scroll_offset_idx - SCROLL_INCREMENT
-                if res >= 0 {
-                    s.list_view.scroll_offset_idx -= SCROLL_INCREMENT
-                    s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
-                } else {
-                    s.list_view.scroll_offset_idx = 0
-                    s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
-                }
-            }
-        }
-    }
-}
-
-@(private = "file")
-handle_mouse_motion :: proc(event: sdl.Event) {
-    cursor_set := sdl.SetCursor(sdl.GetDefaultCursor())
-    assert(cursor_set, string(sdl.GetError()))
-    s.sidebar.hovering_resize_trigger = false
-
-    if !s.command_palette.is_open {
-        if sdl.PointInRectFloat({event.button.x, event.button.y}, s.list_view.bounds) {
-        }
-
-        if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.resize_trigger_bounds) {
-            s.sidebar.hovering_resize_trigger = true
-            //cursor_set = sdl.SetCursor(ew_resize_cursor)
-            //assert(cursor_set, string(sdl.GetError()))
-        }
-
-        if event.motion.state == sdl.BUTTON_LMASK && event.motion.x >= 0 {
-            element := s.current_resizing_element
-
-            if panel, ok := element.(^Sidebar); ok {
-                if event.motion.x > 200 {
-                    panel.bounds.w = event.motion.x
-                    panel.resize_trigger_bounds.x = event.motion.x
-
-                    layout_compute(false, event.type)
-                }
-            }
-        }
-    }
-}
-
-@(private = "file")
 handle_mouse_click :: proc(event: sdl.Event) {
+    s.input.press_x = event.button.x
+    s.input.press_y = event.button.y
+
     if event.button.button == sdl.BUTTON_LEFT {
         s.input.lmb_pressed = true
-        s.input.press_x = event.button.x
-        s.input.press_y = event.button.y
 
         // Close the context menu
         if s.context_menu.is_open {
             s.context_menu.is_open = false
         }
-
-        if !s.command_palette.is_open {
-            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.sidebar.resize_trigger_bounds) {
-                s.current_resizing_element = &s.sidebar
-                return
-            }
-
-            // When resizing make sure to not select an artist or a track
-            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.list_view.bounds) {
-                /*if row_idx, ok := get_row_under_cursor({event.button.x, event.button.y}); ok {
-                    handle_track_selected(row_idx)
-                    return
-                }*/
-            }
-        }
     }
 
     if event.button.button == sdl.BUTTON_RIGHT {
-        if !s.command_palette.is_open {
-            if sdl.PointInRectFloat({event.button.x, event.button.y}, s.list_view.bounds) {
-                /*if row_idx, ok := get_row_under_cursor({event.button.x, event.button.y}); ok {
-                    s.context_menu.bounds.x = event.button.x
-                    s.context_menu.bounds.y = event.button.y
-                    s.context_menu.is_open = true
-                }*/
-            }
-        }
-    }
-}
-
-handle_track_selected :: proc(row_idx: i32) {
-    selected_track := s.list_view.data[row_idx+s.list_view.scroll_offset_idx].track
-    if ok := play_selected_track(selected_track); ok {
-        s.rebuild_track_queue = true
+        s.input.rmb_pressed = true
     }
 }
 
@@ -210,7 +114,6 @@ handle_shuffle_pressed :: proc() {
     s.is_track_queue_shuffeled = !s.is_track_queue_shuffeled
     s.rebuild_track_queue = true
 }
-
 
 handle_next_track :: proc() {
     if s.ma_sound == nil && s.currently_playing_track == nil do return
@@ -267,13 +170,6 @@ handle_prev_track :: proc() {
     }
 }
 
-@(private = "file")
-handle_playlist_btn_pressed :: proc() {
-    s.window_header.playlist_button.is_active = true
-    s.window_header.library_button.is_active = false
-}
-
-@(private = "file")
 handle_track_seek :: proc(mouse: sdl.FPoint) {
     if s.ma_sound == nil && s.currently_playing_track == nil do return
 
@@ -292,7 +188,8 @@ handle_input_events :: proc(event: sdl.Event) {
         handle_key_down(event)
         break
     case .MOUSE_WHEEL:
-        handle_mouse_scroll(event)
+        s.input.scroll_up = event.wheel.y == 1
+        s.input.scroll_down = event.wheel.y == -1
         break
     case .MOUSE_BUTTON_DOWN:
         handle_mouse_click(event)
@@ -300,22 +197,28 @@ handle_input_events :: proc(event: sdl.Event) {
     case .MOUSE_BUTTON_UP:
         if event.button.button == sdl.BUTTON_LEFT {
             s.input.lmb_released = true
+            //s.input.lmb_held = false
         }
 
         s.current_resizing_element = nil
         break
     case .MOUSE_MOTION:
-        handle_mouse_motion(event)
         break
     }
 
-    _ = sdl.GetMouseState(&s.input.mx, &s.input.my)
+    mouse_state := sdl.GetMouseState(&s.input.mx, &s.input.my)
+    s.input.lmb_held = mouse_state == sdl.BUTTON_LMASK
 }
 
 hovering :: proc(rect: og.Rect) -> bool {
     return sdl.PointInRectFloat({s.input.mx, s.input.my}, rect)
 }
 
+// Detects left click
 clicked :: proc(rect: og.Rect) -> bool {
     return sdl.PointInRectFloat({s.input.mx, s.input.my}, rect) && s.input.lmb_pressed
+}
+
+right_clicked :: proc(rect: og.Rect) -> bool {
+    return sdl.PointInRectFloat({s.input.mx, s.input.my}, rect) && s.input.rmb_pressed
 }

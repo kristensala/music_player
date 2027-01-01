@@ -24,15 +24,15 @@ Window_Header :: struct {
     playlist_button: Button,
 }
 
+Scroll_State :: struct {
+    offset_y: f32
+}
+
 Sidebar :: struct {
     bounds: og.Rect,
-    // Invisible bounds to detect when the
-    // mouse is over the line to resize the side panel
-    resize_trigger_bounds: og.Rect,
-    hovering_resize_trigger: bool,
+    dragging: bool,
 
-    artist_list_view: og.Rect, // TODO: impl
-    playlist_list_view: og.Rect, // TODO: impl
+    scroll: Scroll_State,
 }
 
 Context_Menu :: struct {
@@ -187,10 +187,35 @@ draw_sidebar :: proc() {
         i32(s.sidebar.bounds.h))
     {
         og.draw_rect_ex(s.sidebar.bounds, BG_COLOR)
+        content_height := len(s.artists)*LIST_VIEW_ROW_HEIGHT
+
+        // If content fits then reset the offset_y
+        if f32(content_height) < s.sidebar.bounds.h {
+            s.sidebar.scroll.offset_y = 0
+        }
+
+        // Handle scrolling
+        if !s.command_palette.is_open {
+            if hovering(s.sidebar.bounds) && f32(content_height) > s.sidebar.bounds.h {
+                max_offset := f32(content_height) - s.sidebar.bounds.h
+
+                if s.input.scroll_down && s.sidebar.scroll.offset_y <= max_offset {
+                    s.sidebar.scroll.offset_y += LIST_VIEW_ROW_HEIGHT
+                }
+
+                if s.input.scroll_up {
+                    if s.sidebar.scroll.offset_y - LIST_VIEW_ROW_HEIGHT < 0 {
+                        s.sidebar.scroll.offset_y = 0
+                    } else {
+                        s.sidebar.scroll.offset_y -= LIST_VIEW_ROW_HEIGHT
+                    }
+                }
+            }
+        }
 
         // render artist list
         text_padding_left :: 30
-        pos_y : f32 = s.sidebar.bounds.y + 10
+        pos_y : f32 = s.sidebar.bounds.y + 10 - s.sidebar.scroll.offset_y
 
         og.text_batch_begin(&s.default_font)
         {
@@ -198,9 +223,11 @@ draw_sidebar :: proc() {
                 txt_color := TEXT_COLOR
                 item_bounds := og.Rect{5, pos_y, f32(s.sidebar.bounds.w-10), LIST_VIEW_ROW_HEIGHT}
 
-                if clicked(item_bounds) {
-                    s.selected_artist_idx = i32(i)
-                    s.list_view.rebuild_rows = true
+                if !s.command_palette.is_open {
+                    if clicked(item_bounds) {
+                        s.selected_artist_idx = i32(i)
+                        s.list_view.rebuild_rows = true
+                    }
                 }
 
                 if i32(i) == s.selected_artist_idx {
@@ -234,14 +261,43 @@ draw_sidebar :: proc() {
     }
     scissor_end()
 
+    grab := og.Rect{
+        s.sidebar.bounds.w - 5,
+        s.sidebar.bounds.y,
+        10,
+        s.sidebar.bounds.h
+    }
+
+    // Handle sidebar resizing
+    {
+        if !s.command_palette.is_open {
+            if clicked(grab) {
+                s.sidebar.dragging = true
+            }
+
+            if s.sidebar.dragging {
+                if s.input.mx > 200 {
+                    s.sidebar.bounds.w = s.input.mx
+                    grab.x = s.input.mx
+                    layout_compute(false)
+                }
+
+                if s.input.lmb_released {
+                    s.sidebar.dragging = false
+                }
+            }
+        }
+    }
+
     // Vertical line
-    if s.sidebar.hovering_resize_trigger {
+    if hovering(grab) && !s.command_palette.is_open {
         og.draw_rect_ex({
             s.sidebar.bounds.w,
             s.sidebar.bounds.y,
             LINE_THICKNESS,
             s.sidebar.bounds.h
         }, TEXT_COLOR)
+
     } else {
         og.draw_rect_ex({
             s.sidebar.bounds.w,
@@ -278,8 +334,12 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-        if hovering(play_pause_btn) {
-            og.draw_rect_ex(play_pause_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+
+        if !s.command_palette.is_open {
+            if hovering(play_pause_btn) {
+                og.draw_rect_ex(play_pause_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+            }
+            if clicked(play_pause_btn) do handle_play_pause()
         }
 
         if s.audio_state == .Playing {
@@ -287,7 +347,6 @@ draw_player_controls :: proc() {
         } else {
             og.draw_texture(s.asset.play_icon_texture, play_pause_btn)
         }
-        if clicked(play_pause_btn) do handle_play_pause()
 
 
         // Prev track btn
@@ -299,11 +358,13 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-        if hovering(previous_track_btn) {
-            og.draw_rect_ex(previous_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        if !s.command_palette.is_open {
+            if hovering(previous_track_btn) {
+                og.draw_rect_ex(previous_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+            }
+            if clicked(previous_track_btn) do handle_prev_track()
         }
         og.draw_texture(s.asset.backward_icon_texture, previous_track_btn)
-        if clicked(previous_track_btn) do handle_prev_track()
 
 
         // Next track btn
@@ -315,11 +376,13 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-        if hovering(next_track_btn) {
-            og.draw_rect_ex(next_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        if !s.command_palette.is_open {
+            if hovering(next_track_btn) {
+                og.draw_rect_ex(next_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+            }
+            if clicked(next_track_btn) do handle_next_track()
         }
         og.draw_texture(s.asset.forward_icon_texture, next_track_btn)
-        if clicked(next_track_btn) do handle_next_track()
 
         // Shuffle btn
         aw = s.asset.shuffle_icon_texture.width
@@ -330,10 +393,12 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-        if hovering(shuffle_btn) {
-            og.draw_rect_ex(shuffle_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        if !s.command_palette.is_open {
+            if hovering(shuffle_btn) {
+                og.draw_rect_ex(shuffle_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+            }
+            if clicked(shuffle_btn) do handle_shuffle_pressed()
         }
-        if clicked(shuffle_btn) do handle_shuffle_pressed()
 
         if s.is_track_queue_shuffeled {
             og.draw_texture(s.asset.shuffle_active_icon_texture, shuffle_btn)
@@ -350,10 +415,12 @@ draw_player_controls :: proc() {
             aw,
             ah
         }
-        if hovering(repeat_btn) {
-            og.draw_rect_ex(repeat_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        if !s.command_palette.is_open {
+            if hovering(repeat_btn) {
+                og.draw_rect_ex(repeat_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+            }
+            if clicked(repeat_btn) do handle_repeat_pressed()
         }
-        if clicked(repeat_btn) do handle_repeat_pressed()
 
         if s.playback_mode == .Repeat_Queue {
             og.draw_texture(s.asset.repeat_queue_icon_texture, repeat_btn)
@@ -396,13 +463,16 @@ draw_player_controls :: proc() {
                 {pb.x + pb.w + 10, pb.y - (s.default_font.line_height / 2)},
                 TEXT_COLOR,
                 &s.default_font)
+
+            if clicked({pb.x, pb.y-7, pb.w, pb.h+15}) {
+                handle_track_seek({s.input.mx, s.input.my})
+            }
         }
     }
 
     draw_currently_playing_track()
 }
 
-// TODO: do not precalculate, use IM approach
 draw_track_list :: proc() {
     scissor_start(
         i32(s.list_view.bounds.x),
@@ -413,6 +483,30 @@ draw_track_list :: proc() {
 
         pos_y : f32 = s.list_view.bounds.y
         album_track_count: i32
+
+        // Handle scrolling
+        if hovering(s.list_view.bounds) && !s.command_palette.is_open {
+            if s.input.scroll_down {
+                last_row := s.list_view.data[len(s.list_view.data)-1]
+                actual_y := get_list_view_row_actual_y(last_row)
+                if actual_y > s.list_view.bounds.h {
+                    s.list_view.scroll_offset_idx += SCROLL_INCREMENT
+                    s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
+                } else {
+                    // Reached the end
+                }
+            }
+            if s.input.scroll_up {
+                res := s.list_view.scroll_offset_idx - SCROLL_INCREMENT
+                if res >= 0 {
+                    s.list_view.scroll_offset_idx -= SCROLL_INCREMENT
+                    s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
+                } else {
+                    s.list_view.scroll_offset_idx = 0
+                    s.list_view.scroll_offset_in_px = s.list_view.scroll_offset_idx * LIST_VIEW_ROW_HEIGHT
+                }
+            }
+        }
 
         og.text_batch_begin(&s.default_font)
         {
@@ -456,14 +550,17 @@ draw_track_list :: proc() {
                     }
 
                     b := og.Rect{row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}
-                    if hovering(b) {
-                        og.draw_rect_ex(b, og.ORANGE, DEFAULT_RADIUS)
-                        text_color = og.BLACK
-                    }
 
-                    if clicked(b) {
-                        if ok := play_selected_track(row.track); ok {
-                            s.rebuild_track_queue = true
+                    if !s.command_palette.is_open {
+                        if hovering(b) {
+                            og.draw_rect_ex(b, og.ORANGE, DEFAULT_RADIUS)
+                            text_color = og.BLACK
+                        }
+
+                        if clicked(b) {
+                            if ok := play_selected_track(row.track); ok {
+                                s.rebuild_track_queue = true
+                            }
                         }
                     }
 

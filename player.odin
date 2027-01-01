@@ -143,9 +143,9 @@ List_View :: struct {
     scroll_offset_idx: i32,
     scroll_offset_in_px: i32,
 
-    album_column: Column,
+    /*album_column: Column,
     track_title_column: Column,
-    artist_column: Column,
+    artist_column: Column,*/
 
     rebuild_rows: bool,
     data: [dynamic]Row,
@@ -154,12 +154,17 @@ List_View :: struct {
 }
 
 UiInput :: struct {
-    mx, my: f32,
-    press_x, press_y: f32,
+    mx, my: f32,              // Current mouse x and y
+    press_x, press_y: f32,    // Where lmb was pressed
     lmb_pressed: bool,
-    lmb_released: bool
-}
+    lmb_released: bool,
+    lmb_held: bool,
 
+    rmb_pressed: bool,
+
+    scroll_up: bool,
+    scroll_down: bool,
+}
 
 Artist :: struct {
     name: string,
@@ -179,8 +184,6 @@ Artist_List_Item :: struct {
 
     expand_btn: og.Rect,
     expanded: bool,
-
-    hovered_row_idx: i32,
 }
 
 // TODO: use this instead
@@ -337,7 +340,7 @@ main :: proc() {
     init_library()
 
     layout_create_static()
-    layout_compute(true, .FIRST)
+    layout_compute(true)
 
     build_track_list_view_rows(true)
     build_track_queue()
@@ -356,6 +359,10 @@ main :: proc() {
     main_loop: for s.running {
         s.input.lmb_pressed = false
         s.input.lmb_released = false
+        s.input.lmb_held = false
+        s.input.rmb_pressed = false
+        s.input.scroll_up = false
+        s.input.scroll_down = false
 
         start_ns := sdl.GetTicksNS()
 
@@ -380,7 +387,7 @@ main :: proc() {
                 s.window_width = w
                 s.window_height = h
 
-                layout_compute(false, event.type)
+                layout_compute(false)
                 break
             case:
                 handle_input_events(event)
@@ -547,7 +554,6 @@ list_view_track_row_x :: proc() -> f32 {
 // Build once and later just update the row positions
 // Only rebuild when filters are applied or removed
 build_track_list_view_rows :: proc(reset_scroll: bool = false) {
-    fmt.println("building rows")
     clear(&s.list_view.data)
 
     // reset scroll
@@ -625,7 +631,6 @@ build_track_list_view_rows :: proc(reset_scroll: bool = false) {
     }
 
     s.list_view.content_height = i32(pos_y)
-    fmt.println("rows built; Content height: ", pos_y)
 }
 
 // TODO: set max depth so that when you put a root folder
@@ -689,30 +694,6 @@ create_track :: proc(file_name: string, file_path: string) -> (Track, tl.Error) 
 
     return track, nil
 }
-
-/*build_artist_list_items :: proc() {
-    pos_y : f32 = s.sidebar.bounds.y + HEADER_HEIGHT + 10
-
-    item_bounds := og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
-    show_all_item := Artist_List_Item{
-        expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_ARTIST_BTN_SIZE, EXPAND_ARTIST_BTN_SIZE},
-        bounds = item_bounds,
-        text_pos_y = center_text_y(item_bounds),
-        artist_name = "All albums",
-        album_count = i32(len(s.albums))
-    }
-    append(&s.sidebar.artists, show_all_item)
-    pos_y += LIST_VIEW_ROW_HEIGHT
-
-    for &a in s.artists {
-        item_bounds = og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
-
-        list_item := Artist_List_Item{
-            
-        }
-
-    }
-}*/
 
 @(private = "file")
 create_artists :: proc() {
@@ -985,7 +966,7 @@ layout_create_static :: proc() {
 }
 
 // Resize or reposition elements based on window size
-layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
+layout_compute :: proc(is_init: bool = false) {
     // Compute command palette position and size
     {
         cp_height := 0.75 * f32(s.window_height) // 85% of the window height
@@ -1031,13 +1012,6 @@ layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
             s.window_header.bounds.h,
             f32(sidebar_w),
             f32(s.player_controls_panel.bounds.y) - s.window_header.bounds.h
-        }
-
-        s.sidebar.resize_trigger_bounds = og.Rect{
-            s.sidebar.bounds.w - 10,
-            s.sidebar.bounds.y,
-            20,
-            s.sidebar.bounds.h
         }
     }
 
