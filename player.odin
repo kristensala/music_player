@@ -289,6 +289,8 @@ App_State :: struct {
     ma_engine: ma.engine,
     ma_sound: ^ma.sound,
     ma_sound_length_in_seconds: f32,
+
+    artist_inverted_idx: map[string][dynamic]i32
 }
 
 s: ^App_State
@@ -335,9 +337,10 @@ main :: proc() {
     /*ew_resize_cursor := sdl.CreateSystemCursor(.EW_RESIZE)
     defer sdl.DestroyCursor(ew_resize_cursor)*/
     s.window_width, s.window_height = og.update_projection()
-
+    
     load_assets()
     init_library()
+    s.artist_inverted_idx = build_artist_trigram_index(s.artists[:])
 
     layout_create_static()
     layout_compute(true)
@@ -792,6 +795,12 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.window_close_icon_texture)
     og.destroy_texture(&s.asset.window_maximize_icon_texture)
     og.destroy_texture(&s.asset.window_minimize_icon_texture)
+
+    for key, value in s.artist_inverted_idx {
+        delete(value)
+        delete(key)
+    }
+    delete(s.artist_inverted_idx)
 
     for e in s.album_art_cache.entries {
         if e == nil do continue

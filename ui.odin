@@ -689,6 +689,15 @@ draw_command_palette :: proc() {
             og.draw_rect_ex(cursor, TEXT_COLOR)
         }
 
+
+        start_y := s.command_palette.bounds.y + 50
+        for r in s.command_palette.search_results {
+            og.draw_text(fmt.tprintfln("%s > %f", r.artist.name, r.similarity), {s.command_palette.bounds.x+10, start_y}, TEXT_COLOR, &s.default_font)
+            start_y += 30
+            
+
+
+        }
     }
     scissor_end()
 

@@ -13,6 +13,8 @@ handle_text_input :: proc(e: sdl.Event) {
         // @note: rune(input[0]) works only for ASCII 
         inject_at(&s.command_palette.input, s.command_palette.cursor_pos_in_input, rune(input[0]))
         s.command_palette.cursor_pos_in_input += 1
+
+        search()
     }
 }
 
@@ -26,11 +28,13 @@ handle_key_down :: proc(e: sdl.Event) {
 
             s.command_palette.cursor_pos_in_input = 0
             clear(&s.command_palette.input)
+            clear(&s.command_palette.search_results)
         }
         if e.key.key == sdl.K_BACKSPACE {
             if s.command_palette.cursor_pos_in_input > 0 {
                 ordered_remove(&s.command_palette.input, s.command_palette.cursor_pos_in_input-1)
                 s.command_palette.cursor_pos_in_input -= 1
+                search()
             }
         }
 
@@ -222,3 +226,5 @@ clicked :: proc(rect: og.Rect) -> bool {
 right_clicked :: proc(rect: og.Rect) -> bool {
     return sdl.PointInRectFloat({s.input.mx, s.input.my}, rect) && s.input.rmb_pressed
 }
+
+
