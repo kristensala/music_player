@@ -150,14 +150,27 @@ List_View :: struct {
     rebuild_rows: bool,
     data: [dynamic]Row,
 
-    hovered_row_idx: Maybe(i32),
     selected_row_idx: i32
+}
+
+UiInput :: struct {
+    mx, my: f32,
+    press_x, press_y: f32,
+    lmb_pressed: bool,
+    lmb_released: bool
+}
+
+
+Artist :: struct {
+    name: string,
+    albums: [dynamic]^Album,
 }
 
 Artist_List_Item :: struct {
     bounds: og.Rect,
     text_pos_y: f32,
 
+    artist: ^Artist,
     artist_name: string,
     artist_albums: [dynamic]^Album,
     album_count: i32,
@@ -222,6 +235,7 @@ Album_Art_Cache_Entry :: struct {
 App_State :: struct {
     running: bool,
     current_frame_rendered: u64,
+    input: UiInput,
 
     window_width: i32,
     window_height: i32,
@@ -250,8 +264,7 @@ App_State :: struct {
     /* Built on startup; After that do not modify */
     tracks: [dynamic]Track,
     albums: [dynamic]Album,
-
-    artists: [dynamic]Artist_List_Item,
+    artists: [dynamic]Artist,
 
     // Track queue
     rebuild_track_queue: bool,
@@ -341,6 +354,9 @@ main :: proc() {
 
     s.running = true
     main_loop: for s.running {
+        s.input.lmb_pressed = false
+        s.input.lmb_released = false
+
         start_ns := sdl.GetTicksNS()
 
         event: sdl.Event
@@ -389,9 +405,10 @@ main :: proc() {
 init_library :: proc() {
     scan_library_path(s.library_path)
     create_albums()
-    create_artist_list_items()
+    create_artists()
 }
 
+@(private = "file")
 update :: proc() {
     s.current_frame_rendered += 1
 
@@ -504,7 +521,7 @@ window_hit_test :: proc "c" (win: ^sdl.Window, p: ^sdl.Point, data: rawptr) -> s
     return .NORMAL
 }
 
-// Do not rebuild the whole list, just update row positions
+// Do not rebuild the whole list, just update row positions. Updates x and width
 recalculate_list_view_row_positions :: proc() {
     for &r in s.list_view.data {
         if r.type == .Album {
@@ -545,7 +562,7 @@ build_track_list_view_rows :: proc(reset_scroll: bool = false) {
     selected_artist := s.artists[s.selected_artist_idx]
 
     for &a, a_idx in s.albums {
-        if s.selected_artist_idx > 0 && selected_artist.artist_name != a.artist {
+        if s.selected_artist_idx > 0 && selected_artist.name != a.artist {
             continue
         }
 
@@ -611,6 +628,8 @@ build_track_list_view_rows :: proc(reset_scroll: bool = false) {
     fmt.println("rows built; Content height: ", pos_y)
 }
 
+// TODO: set max depth so that when you put a root folder
+// as lib path then it will not scan the whole system (5-6 should be fine?)
 @(private = "file")
 scan_library_path :: proc(current_working_dir: string) {
     data, err := os.read_directory_by_path(current_working_dir, 0, context.allocator)
@@ -671,13 +690,9 @@ create_track :: proc(file_name: string, file_path: string) -> (Track, tl.Error) 
     return track, nil
 }
 
-create_artist_list_items :: proc(){
-    tmp_artists: map[string]i32
-    defer delete(tmp_artists)
-
+/*build_artist_list_items :: proc() {
     pos_y : f32 = s.sidebar.bounds.y + HEADER_HEIGHT + 10
 
-    // Show all option
     item_bounds := og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
     show_all_item := Artist_List_Item{
         expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_ARTIST_BTN_SIZE, EXPAND_ARTIST_BTN_SIZE},
@@ -686,34 +701,48 @@ create_artist_list_items :: proc(){
         artist_name = "All albums",
         album_count = i32(len(s.albums))
     }
-    append(&s.artists, show_all_item)
+    append(&s.sidebar.artists, show_all_item)
     pos_y += LIST_VIEW_ROW_HEIGHT
 
-    for &album in s.albums {
-        artist_idx, exists := tmp_artists[album.artist]
+    for &a in s.artists {
+        item_bounds = og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
+
+        list_item := Artist_List_Item{
+            
+        }
+
+    }
+}*/
+
+@(private = "file")
+create_artists :: proc() {
+    tmp_artists : map[string]i32
+    defer delete(tmp_artists)
+
+    new_artist := Artist{
+        name = "Show all",
+    }
+    append(&s.artists, new_artist)
+
+    for &a in s.albums {
+        artist_name := a.artist
+
+        artist_idx, exists := tmp_artists[artist_name]
         if exists {
             artist := &s.artists[artist_idx]
-            artist.album_count += 1 
-            append(&artist.artist_albums, &album)
-        } else {
-            item_bounds = og.Rect{5, pos_y, f32(s.window_width), LIST_VIEW_ROW_HEIGHT}
-
-            new_item := Artist_List_Item{
-                expand_btn = og.Rect{SIDE_PANEL_PADDING_LEFT, pos_y, EXPAND_ARTIST_BTN_SIZE, EXPAND_ARTIST_BTN_SIZE},
-                bounds = item_bounds,
-                text_pos_y = center_text_y(item_bounds),
-                artist_name = album.artist,
-                album_count = 1
-            }
-
-            append(&new_item.artist_albums, &album)
-
-            idx := i32(len(s.artists))
-            tmp_artists[album.artist] = idx
-
-            append(&s.artists, new_item)
-            pos_y += LIST_VIEW_ROW_HEIGHT
+            append(&artist.albums, &a)
+            continue
         }
+
+        idx := len(s.artists)
+        tmp_artists[artist_name] = i32(idx)
+        
+        new_artist := Artist{
+            name = artist_name,
+            albums = make([dynamic]^Album)
+        }
+        append(&new_artist.albums, &a)
+        append(&s.artists, new_artist)
     }
 }
 
@@ -744,11 +773,14 @@ create_albums :: proc() {
             }
             tmp_album_map[album_identifier] = album_idx
             append(&s.albums, album)
+
         }
         
         album := &s.albums[album_idx]
         append(&album.tracks, &track)
         track.album_idx = album_idx
+
+
     }
 
     for a in s.albums {
@@ -789,10 +821,6 @@ shutdown :: proc() {
     if len(s.tracks) > 0 {
         delete(s.list_view.data)
 
-        for a in s.artists {
-            delete(a.artist_albums)
-        }
-
         for a in s.albums {
             delete(a.cover_art_path)
             delete(a.tracks)
@@ -808,6 +836,10 @@ shutdown :: proc() {
             delete(t.file_name)
         }
         delete(s.tracks)
+    }
+
+    for a in s.artists {
+        delete(a.albums)
     }
 
     delete(s.command_palette.input)
@@ -927,41 +959,6 @@ get_list_view_row_actual_y :: proc(row: Row) -> f32 {
     return row.bounds.y - f32(s.list_view.scroll_offset_in_px)
 }
 
-get_artist_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, selected: bool, expand: bool) {
-    list := s.artists
-
-    for item, i in list {
-        if sdl.PointInRectFloat(point, item.expand_btn) {
-            return i32(i), false, true
-        }
-
-        if sdl.PointInRectFloat(point, item.bounds) {
-            return i32(i), true, false
-        }
-
-    }
-
-    return -1, false, false
-}
-
-// Return row index
-get_row_under_cursor :: proc(point: sdl.FPoint) -> (idx: i32, ok: bool) {
-    row_idx : i32 = -1
-
-    for row, i in s.list_view.data[s.list_view.scroll_offset_idx:] {
-        actual_y := get_list_view_row_actual_y(row)
-        if actual_y > s.list_view.bounds.h do break // rows not visible anymore
-
-        if sdl.PointInRectFloat(point, {row.bounds.x, actual_y, row.bounds.w, row.bounds.h}) && row.type == .Track {
-            row_idx = i32(i)
-            return row_idx, true
-        }
-
-    }
-
-    return row_idx, false
-}
-
 // Pre measure width of the text and size the button based on that
 // Create once and position during draw calls
 create_header_button :: proc(label: string, is_active: bool = false) -> Button {
@@ -1055,7 +1052,7 @@ layout_compute :: proc(is_init: bool = false, event_type: sdl.EventType) {
 
         if !is_init {
             recalculate_list_view_row_positions()
-            //build_track_list_view_rows()
+            build_track_list_view_rows()
         }
 
     }

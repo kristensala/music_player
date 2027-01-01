@@ -5,6 +5,7 @@ import "core:unicode/utf8"
 
 import gl "vendor:OpenGL"
 import ma "vendor:miniaudio"
+import sdl "vendor:sdl3"
 import og "ogui"
 
 LINE_THICKNESS :: 1
@@ -15,14 +16,6 @@ Player_Controls_Panel :: struct {
     bounds: og.Rect,
     currently_playing_bounds: og.Rect,
     progress_bar: og.Rect,
-    
-    hovering_button: Maybe(Player_Control_Btn),
-
-    play_pause_btn: og.Rect,
-    next_track_btn: og.Rect,
-    previous_track_btn: og.Rect,
-    shuffle_btn: og.Rect,
-    repeat_btn: og.Rect,
 }
 
 Window_Header :: struct {
@@ -52,9 +45,10 @@ Command_Palette :: struct {
     bounds: og.Rect,
     is_open: bool,
 
-    text_input: og.Rect,
     input: [dynamic]rune,
     cursor_pos_in_input: i32,
+
+    search_results: [dynamic]Search_Result_Row
 }
 
 draw :: proc() {
@@ -102,6 +96,11 @@ draw_header :: proc() {
         }, library_border_color, {6, 6, 0, 0})
 
         draw_header_button(library_button)
+
+        if clicked(library_button.bounds) {
+            s.window_header.library_button.is_active = true
+            s.window_header.playlist_button.is_active = false
+        }
     }
 
     // Playlist button
@@ -126,6 +125,11 @@ draw_header :: proc() {
         }, playlist_border_color, {6, 6, 0, 0})
 
         draw_header_button(playlist_btn)
+
+        if clicked(playlist_btn.bounds) {
+            s.window_header.playlist_button.is_active = true
+            s.window_header.library_button.is_active = false
+        }
     }
 
 
@@ -186,29 +190,44 @@ draw_sidebar :: proc() {
 
         // render artist list
         text_padding_left :: 30
+        pos_y : f32 = s.sidebar.bounds.y + 10
+
         og.text_batch_begin(&s.default_font)
         {
             for &a, i in s.artists {
                 txt_color := TEXT_COLOR
+                item_bounds := og.Rect{5, pos_y, f32(s.sidebar.bounds.w-10), LIST_VIEW_ROW_HEIGHT}
+
+                if clicked(item_bounds) {
+                    s.selected_artist_idx = i32(i)
+                    s.list_view.rebuild_rows = true
+                }
+
                 if i32(i) == s.selected_artist_idx {
                     og.draw_rect_ex({
-                        a.bounds.x,
-                        a.bounds.y,
-                        s.sidebar.bounds.w-10,
-                        a.bounds.h
+                        item_bounds.x,
+                        item_bounds.y,
+                        item_bounds.w,
+                        item_bounds.h,
                     }, TEXT_COLOR, DEFAULT_RADIUS)
                     txt_color = og.BLACK
                 }
 
+                text_y := center_text_y(item_bounds)
+                display_text: [50]u8
+
                 og.draw_texture(
                     s.asset.angle_right_icon_texture,
-                    {a.expand_btn.x, a.text_pos_y, a.expand_btn.w, a.expand_btn.h})
+                    {item_bounds.x+5, text_y, 20, 20})
 
                 og.text_batch_add(
                     &s.default_font, 
-                    fmt.bprintf(a.display_text[:], "%s (%i)", a.artist_name, a.album_count),
-                    {a.bounds.x + text_padding_left, a.text_pos_y},
+                    fmt.bprintf(display_text[:], "%s (%i)", a.name, len(a.albums)),
+                    {item_bounds.x + text_padding_left, text_y},
                     txt_color)
+
+
+                pos_y += LIST_VIEW_ROW_HEIGHT
             }
         }
         og.text_batch_draw(&s.default_font)
@@ -248,107 +267,100 @@ draw_player_controls :: proc() {
 
     // controls
     {
-        hovering_button, is_hovering := s.player_controls_panel.hovering_button.?
-        if is_hovering {
-            #partial switch hovering_button {
-            case .Next:
-                og.draw_rect_ex(e.next_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-                break
-            case .Prev:
-                og.draw_rect_ex(e.previous_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-                break
-            case .Play_Pause:
-                og.draw_rect_ex(e.play_pause_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-                break
-            case .Shuffle:
-                og.draw_rect_ex(e.shuffle_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-                break
-            case .Repeat:
-                og.draw_rect_ex(e.repeat_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-                break
-            }
-        }
-
         margin_y :: 30
 
         // Play pause btn
-        {
-            aw := s.asset.play_icon_texture.width
-            ah := s.asset.play_icon_texture.height
-            e.play_pause_btn = og.Rect{
-                e.bounds.x + f32(s.window_width / 2) - aw/2,
-                e.bounds.y + margin_y,
-                aw,
-                ah
-            }
-            if s.audio_state == .Playing {
-                og.draw_texture(s.asset.pause_icon_texture, e.play_pause_btn)
-            } else {
-                og.draw_texture(s.asset.play_icon_texture, e.play_pause_btn)
-            }
+        aw := s.asset.play_icon_texture.width
+        ah := s.asset.play_icon_texture.height
+        play_pause_btn := og.Rect{
+            e.bounds.x + f32(s.window_width / 2) - aw/2,
+            e.bounds.y + margin_y,
+            aw,
+            ah
         }
+        if hovering(play_pause_btn) {
+            og.draw_rect_ex(play_pause_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+
+        if s.audio_state == .Playing {
+            og.draw_texture(s.asset.pause_icon_texture, play_pause_btn)
+        } else {
+            og.draw_texture(s.asset.play_icon_texture, play_pause_btn)
+        }
+        if clicked(play_pause_btn) do handle_play_pause()
+
 
         // Prev track btn
-        {
-            aw := s.asset.backward_icon_texture.width
-            ah := s.asset.backward_icon_texture.height
-            e.previous_track_btn = og.Rect{
-                e.play_pause_btn.x - aw/2 - 30,
-                e.bounds.y + margin_y,
-                aw,
-                ah
-            }
-            og.draw_texture(s.asset.backward_icon_texture, e.previous_track_btn)
+        aw = s.asset.backward_icon_texture.width
+        ah = s.asset.backward_icon_texture.height
+        previous_track_btn := og.Rect{
+            play_pause_btn.x - aw/2 - 30,
+            e.bounds.y + margin_y,
+            aw,
+            ah
         }
+        if hovering(previous_track_btn) {
+            og.draw_rect_ex(previous_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        og.draw_texture(s.asset.backward_icon_texture, previous_track_btn)
+        if clicked(previous_track_btn) do handle_prev_track()
+
 
         // Next track btn
-        {
-            aw := s.asset.forward_icon_texture.width
-            ah := s.asset.forward_icon_texture.height
-            e.next_track_btn = og.Rect{
-                e.play_pause_btn.x + aw/2 + 30,
-                e.bounds.y + margin_y,
-                aw,
-                ah
-            }
-            og.draw_texture(s.asset.forward_icon_texture, e.next_track_btn)
+        aw = s.asset.forward_icon_texture.width
+        ah = s.asset.forward_icon_texture.height
+        next_track_btn := og.Rect{
+            play_pause_btn.x + aw/2 + 30,
+            e.bounds.y + margin_y,
+            aw,
+            ah
         }
+        if hovering(next_track_btn) {
+            og.draw_rect_ex(next_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        og.draw_texture(s.asset.forward_icon_texture, next_track_btn)
+        if clicked(next_track_btn) do handle_next_track()
 
         // Shuffle btn
-        {
-            aw := s.asset.shuffle_icon_texture.width
-            ah := s.asset.shuffle_icon_texture.height
-            e.shuffle_btn = og.Rect{
-                e.play_pause_btn.x - aw/2 - 3*25,
-                e.bounds.y + margin_y,
-                aw,
-                ah
-            }
-            if s.is_track_queue_shuffeled {
-                og.draw_texture(s.asset.shuffle_active_icon_texture, e.shuffle_btn)
-            } else {
-                og.draw_texture(s.asset.shuffle_icon_texture, e.shuffle_btn)
-            }
+        aw = s.asset.shuffle_icon_texture.width
+        ah = s.asset.shuffle_icon_texture.height
+        shuffle_btn := og.Rect{
+            play_pause_btn.x - aw/2 - 3*25,
+            e.bounds.y + margin_y,
+            aw,
+            ah
+        }
+        if hovering(shuffle_btn) {
+            og.draw_rect_ex(shuffle_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        if clicked(shuffle_btn) do handle_shuffle_pressed()
+
+        if s.is_track_queue_shuffeled {
+            og.draw_texture(s.asset.shuffle_active_icon_texture, shuffle_btn)
+        } else {
+            og.draw_texture(s.asset.shuffle_icon_texture, shuffle_btn)
         }
 
         // Repeat btn
-        {
-            aw := s.asset.repeat_icon_texture.width
-            ah := s.asset.repeat_icon_texture.height
-            e.repeat_btn = og.Rect{
-                e.play_pause_btn.x + aw/2 + 3*25,
-                e.bounds.y + margin_y,
-                aw,
-                ah
-            }
+        aw = s.asset.repeat_icon_texture.width
+        ah = s.asset.repeat_icon_texture.height
+        repeat_btn := og.Rect{
+            play_pause_btn.x + aw/2 + 3*25,
+            e.bounds.y + margin_y,
+            aw,
+            ah
+        }
+        if hovering(repeat_btn) {
+            og.draw_rect_ex(repeat_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        if clicked(repeat_btn) do handle_repeat_pressed()
 
-            if s.playback_mode == .Repeat_Queue {
-                og.draw_texture(s.asset.repeat_queue_icon_texture, e.repeat_btn)
-            } else if s.playback_mode == .Repeat_One {
-                og.draw_texture(s.asset.repeat_one_icon_texture, e.repeat_btn)
-            } else {
-                og.draw_texture(s.asset.repeat_icon_texture, e.repeat_btn)
-            }
+        if s.playback_mode == .Repeat_Queue {
+            og.draw_texture(s.asset.repeat_queue_icon_texture, repeat_btn)
+        } else if s.playback_mode == .Repeat_One {
+            og.draw_texture(s.asset.repeat_one_icon_texture, repeat_btn)
+        } else {
+            og.draw_texture(s.asset.repeat_icon_texture, repeat_btn)
         }
     }
 
@@ -387,10 +399,10 @@ draw_player_controls :: proc() {
         }
     }
 
-
     draw_currently_playing_track()
 }
 
+// TODO: do not precalculate, use IM approach
 draw_track_list :: proc() {
     scissor_start(
         i32(s.list_view.bounds.x),
@@ -422,8 +434,7 @@ draw_track_list :: proc() {
                     og.draw_rect_ex({line_x, pos_y + row.bounds.h / 2, f32(s.window_width) - line_x - PADDING_RIGHT, 2}, LIGHT_GRAY)
 
                     // Draw album cover
-                    cover_texture, found := get_album_cover_texture(row.album_idx)
-                    if found {
+                    if cover_texture, found := get_album_cover_texture(row.album_idx); found {
                         og.draw_texture(cover_texture, {start_x, pos_y + 30, ALBUM_COVER_ART_SIZE, ALBUM_COVER_ART_SIZE})
                     }
                 }
@@ -444,11 +455,17 @@ draw_track_list :: proc() {
                         text_color = og.ORANGE
                     }
 
-                    // hover highlight
-                    if i32(i) == s.list_view.hovered_row_idx {
-                        og.draw_rect_ex({row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}, og.ORANGE, DEFAULT_RADIUS)
+                    b := og.Rect{row.bounds.x, pos_y, row.bounds.w-PADDING_RIGHT, row.bounds.h}
+                    if hovering(b) {
+                        og.draw_rect_ex(b, og.ORANGE, DEFAULT_RADIUS)
                         text_color = og.BLACK
-                    } 
+                    }
+
+                    if clicked(b) {
+                        if ok := play_selected_track(row.track); ok {
+                            s.rebuild_track_queue = true
+                        }
+                    }
 
                     // TODO: if text is longer than the provided max_width then draw text with three dots in the end
                     og.text_batch_add(&s.default_font, row.track.title, {text_x, text_y}, text_color, 450)
@@ -517,7 +534,6 @@ draw_command_palette :: proc() {
             element.bounds.w,
             40
         }
-        s.command_palette.text_input = text_input
 
         // Bottom line
         og.draw_rect_ex({
@@ -527,9 +543,6 @@ draw_command_palette :: proc() {
             LINE_THICKNESS
         }, TEXT_COLOR)
 
-        text_x := text_input.x + 40
-        text_y := text_input.y + 10
-
         og.draw_texture(
             s.asset.search_icon_texture,
             {
@@ -537,6 +550,9 @@ draw_command_palette :: proc() {
                 text_input.y + 10,
                 20, 20
             })
+
+        text_x := text_input.x + 40
+        text_y := center_text_y(text_input)
         if len(s.command_palette.input) == 0 {
             // Placeholder
             og.draw_text("Search artists and albums", {text_x, text_y}, LIGHT_GRAY, &s.default_font)
