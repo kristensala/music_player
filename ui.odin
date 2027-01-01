@@ -243,15 +243,23 @@ draw_sidebar :: proc() {
                 text_y := center_text_y(item_bounds)
                 display_text: [50]u8
 
-                og.draw_texture(
-                    s.asset.angle_right_icon_texture,
-                    {item_bounds.x+5, text_y, 20, 20})
 
-                og.text_batch_add(
-                    &s.default_font, 
-                    fmt.bprintf(display_text[:], "%s (%i)", a.name, len(a.albums)),
-                    {item_bounds.x + text_padding_left, text_y},
-                    txt_color)
+                if i == 0 {
+                    og.text_batch_add(
+                        &s.default_font, 
+                        fmt.bprintf(display_text[:], "%s", a.name),
+                        {item_bounds.x + 10, text_y},
+                        txt_color)
+                } else {
+                    og.draw_texture(
+                        s.asset.angle_right_icon_texture,
+                        {item_bounds.x+5, text_y, 20, 20})
+                    og.text_batch_add(
+                        &s.default_font, 
+                        fmt.bprintf(display_text[:], "%s (%i)", a.name, len(a.albums)),
+                        {item_bounds.x + text_padding_left, text_y},
+                        txt_color)
+                }
 
 
                 pos_y += LIST_VIEW_ROW_HEIGHT
@@ -261,7 +269,7 @@ draw_sidebar :: proc() {
     }
     scissor_end()
 
-    grab := og.Rect{
+    grab_area := og.Rect{
         s.sidebar.bounds.w - 5,
         s.sidebar.bounds.y,
         10,
@@ -271,14 +279,14 @@ draw_sidebar :: proc() {
     // Handle sidebar resizing
     {
         if !s.command_palette.is_open {
-            if clicked(grab) {
+            if clicked(grab_area) {
                 s.sidebar.dragging = true
             }
 
             if s.sidebar.dragging {
                 if s.input.mx > 200 {
                     s.sidebar.bounds.w = s.input.mx
-                    grab.x = s.input.mx
+                    grab_area.x = s.input.mx
                     layout_compute(false)
                 }
 
@@ -290,7 +298,7 @@ draw_sidebar :: proc() {
     }
 
     // Vertical line
-    if hovering(grab) && !s.command_palette.is_open {
+    if hovering(grab_area) && !s.command_palette.is_open {
         og.draw_rect_ex({
             s.sidebar.bounds.w,
             s.sidebar.bounds.y,
