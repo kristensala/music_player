@@ -45,7 +45,7 @@ SIDE_PANEL_WIDTH :: 300
 FOOTER_HEIGHT :: 30
 HEADER_HEIGHT :: 30
 PLAYER_CONTROLS_HEIGHT :: 130
-COMMAND_PALETTE_WIDTH :: 700
+COMMAND_PALETTE_WIDTH :: 1000
 CURRENTLY_PLAYING_BOUNDS_HEIGHT :: 100
 
 LIST_VIEW_ROW_HEIGHT :: 27
@@ -186,26 +186,6 @@ Artist_List_Item :: struct {
     expanded: bool,
 }
 
-// TODO: use this instead
-Interactive_Element :: enum {
-    Shuffle_Btn,
-    Prev_Track_Btn,
-    Play_Pause_Btn,
-    Next_Track_Btn,
-    Repeat_Btn,
-    ProgressBar
-}
-
-// TODO: replace with Interactive_Element
-Player_Control_Btn :: enum {
-    Shuffle,
-    Prev,
-    Play_Pause,
-    Next,
-    Repeat,
-    ProgressBar
-}
-
 Asset :: struct {
     play_icon_texture: og.Texture,
     pause_icon_texture: og.Texture,
@@ -250,8 +230,6 @@ App_State :: struct {
 
     font_size: f32,
     default_font: og.Font,
-    //fonts: map[i32]og.Font
-
     library_path: string,
 
     // Gui
@@ -360,14 +338,17 @@ main :: proc() {
 
     s.running = true
     main_loop: for s.running {
-        s.input.lmb_pressed = false
-        s.input.lmb_released = false
-        s.input.lmb_held = false
-        s.input.rmb_pressed = false
-        s.input.scroll_up = false
-        s.input.scroll_down = false
-
         start_ns := sdl.GetTicksNS()
+
+        // Reset input
+        {
+            s.input.lmb_pressed = false
+            s.input.lmb_released = false
+            s.input.lmb_held = false
+            s.input.rmb_pressed = false
+            s.input.scroll_up = false
+            s.input.scroll_down = false
+        }
 
         event: sdl.Event
         for sdl.PollEvent(&event) {
@@ -1188,13 +1169,13 @@ invalidate_cache :: proc() {
         album := &s.albums[cache_entry.album_idx]
         if album == nil do continue
 
-        remove_album_art_entry_from_cache(&s.album_art_cache, entry_idx_to_remove)
+        remove_stale_album_art_entry_from_cache(&s.album_art_cache, entry_idx_to_remove)
         album.cover_art_cache_entry_idx = -1
     }
 }
 
 @(private = "file")
-remove_album_art_entry_from_cache :: proc(cache: ^Album_Art_Cache, entry_idx: i32) {
+remove_stale_album_art_entry_from_cache :: proc(cache: ^Album_Art_Cache, entry_idx: i32) {
     entry := cache.entries[entry_idx]
     if entry == nil do return
 

@@ -689,36 +689,84 @@ draw_command_palette :: proc() {
             og.draw_rect_ex(cursor, TEXT_COLOR)
         }
 
+        // Draw search results
+        {
+            h :: 50
+            padding_left :: 10
 
-        start_y := s.command_palette.bounds.y + 50
-        for r in s.command_palette.search_results {
-            og.draw_text(fmt.tprintfln("%s > %f", r.artist.name, r.similarity), {s.command_palette.bounds.x+10, start_y}, TEXT_COLOR, &s.default_font)
-            start_y += 30
-            
+            pos_y := s.command_palette.bounds.y + 45 // 40 is text input height
+            for r in s.command_palette.search_results {
+                row := og.Rect{
+                    s.command_palette.bounds.x + 10,
+                    pos_y,
+                    s.command_palette.bounds.w - 20,
+                    h
+                }
+                //og.draw_rect_ex(row, og.ORANGE, DEFAULT_RADIUS)
 
+                // Line
+                og.draw_rect_ex(
+                    {row.x+5, row.y+row.h-1, row.w-10, 1},
+                    LESS_DARK_GRAY)
 
+                text_x := row.x + padding_left
+                text_y := center_text_y(row)
+
+                if hovering(row) {
+                    og.draw_rect_ex(row, LESS_DARK_GRAY, DEFAULT_RADIUS)
+                }
+
+                if r.type == .Artist {
+                    og.draw_text(
+                        "ARTIST",
+                        {text_x, text_y},
+                        LIGHT_GRAY, 
+                        &s.default_font)
+
+                    og.draw_texture(
+                        s.asset.angle_right_icon_texture,
+                        {text_x + 55, text_y, 20, 18}, LIGHT_GRAY)
+                }
+                og.draw_text(
+                    r.artist.name,
+                    {row.x + 90, text_y},
+                    TEXT_COLOR, 
+                    &s.default_font)
+
+                og.draw_text(
+                    fmt.tprintfln("%f", r.similarity),
+                    {row.x + row.w - 50, text_y},
+                    LIGHT_GRAY, 
+                    &s.default_font)
+
+                pos_y += h
+            }
         }
     }
     scissor_end()
 
 }
 
-// gl.Scissor reads 0 coors from bottom left
-// this filps them to top left.
+// gl.Scissor reads 0 coors from bottom left, this filps them to top left.
 // Pair with `scissor_end()`
+@(private = "file")
 scissor_start :: proc(x, y, w, h: i32) {
     gl_y := s.window_height - (y + h)
     gl.Scissor(x, gl_y, w, h)
 }
 
+@(private = "file")
 scissor_end :: proc() {
     gl.Scissor(0, 0, s.window_width, s.window_height);
 }
 
+
+@(private = "file")
 center_text_y :: proc(b: og.Rect) -> f32 {
     return ((b.h - s.default_font.line_height) / 2) + b.y
 }
 
+@(private = "file")
 draw_header_button :: proc(btn: Button) {
     btn_color := BG_COLOR
     text_color := TEXT_COLOR

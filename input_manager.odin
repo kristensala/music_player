@@ -201,7 +201,6 @@ handle_input_events :: proc(event: sdl.Event) {
     case .MOUSE_BUTTON_UP:
         if event.button.button == sdl.BUTTON_LEFT {
             s.input.lmb_released = true
-            //s.input.lmb_held = false
         }
 
         s.current_resizing_element = nil

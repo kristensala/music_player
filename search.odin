@@ -30,15 +30,17 @@ Search_Result_Row :: struct {
 }
 
 /*
+   ```
    singer: sin  ing  nge  ger          A = 4
    songer: son  ong  nge  ger          B = 4
    shared: nge  ger                    s = 2
+   ```
 
-   Jaccard similarity
-   J = 2 / (4 + 4 - 2) = 2/6 = 0.333 
-   J = s / (A + B - s)
+   **Jaccard similarity**
+   ```J = s / (A + B - s)```
+   ```J = 2 / (4 + 4 - 2) = 2/6 = 0.333 ```
 
-   Jaccard distance = 0.667 (1-J)
+   Jaccard distance = ```1-J = 0.667 ```
  */
 @(private = "file")
 jaccard_similarity :: proc(s1: string, s2: string) -> f32 {
@@ -114,6 +116,12 @@ search :: proc() {
     }
 }
 
+/*
+   Single string can have duplicate qgrams
+   ```
+   ababa => ab x 2 & ba x 2
+   ```
+*/ 
 @(private = "file")
 remove_duplicates :: proc(s: []string) -> []string {
     slice.sort(s)
