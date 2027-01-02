@@ -30,6 +30,7 @@ FORWARD_ICON :: #load("assets/forward-step.png")
 BACKWARD_ICON :: #load("assets/backward-step.png")
 ANGLE_RIGHT_ICON :: #load("assets/angle-right.png")
 SEARCH_ICON :: #load("assets/search.png")
+USER_ICON :: #load("assets/user.png")
 
 WINDOW_CLOSE_ICON :: #load("assets/xmark.png")
 WINDOW_MAXIMIZE_ICON :: #load("assets/window-maximize.png")
@@ -198,6 +199,7 @@ Asset :: struct {
     backward_icon_texture: og.Texture,
     angle_right_icon_texture: og.Texture,
     search_icon_texture: og.Texture,
+    user_icon_texture: og.Texture,
 
     window_close_icon_texture: og.Texture,
     window_maximize_icon_texture: og.Texture,
@@ -482,6 +484,10 @@ load_assets :: proc() {
     texture, texture_loaded = og.load_texture_from_memory(raw_data(SEARCH_ICON), i32(len(SEARCH_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.search_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(USER_ICON), i32(len(USER_ICON)), ICON_SIZE)
+    assert(texture_loaded)
+    s.asset.user_icon_texture = texture
 }
 
 @(private = "file")
@@ -772,6 +778,7 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.repeat_one_icon_texture)
     og.destroy_texture(&s.asset.angle_right_icon_texture)
     og.destroy_texture(&s.asset.search_icon_texture)
+    og.destroy_texture(&s.asset.user_icon_texture)
 
     og.destroy_texture(&s.asset.window_close_icon_texture)
     og.destroy_texture(&s.asset.window_maximize_icon_texture)

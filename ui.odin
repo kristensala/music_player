@@ -717,19 +717,31 @@ draw_command_palette :: proc() {
                 }
 
                 if r.type == .Artist {
+                    if clicked(row) {
+                        // TODO
+                        fmt.println("Selected: ", r.artist)
+                    }
+
+                    og.draw_texture(
+                        s.asset.user_icon_texture,
+                        {row.x + padding_left, text_y - 2, 20, 20}, 
+                        LIGHT_GRAY)
+
                     og.draw_text(
                         "ARTIST",
-                        {text_x, text_y},
+                        {text_x + 30, text_y},
                         LIGHT_GRAY, 
                         &s.default_font)
 
                     og.draw_texture(
                         s.asset.angle_right_icon_texture,
-                        {text_x + 55, text_y, 20, 18}, LIGHT_GRAY)
+                        {text_x + 85, text_y, 20, 18},
+                        LIGHT_GRAY)
                 }
+
                 og.draw_text(
                     r.artist.name,
-                    {row.x + 90, text_y},
+                    {row.x + 120, text_y},
                     TEXT_COLOR, 
                     &s.default_font)
 
