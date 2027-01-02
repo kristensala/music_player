@@ -8,54 +8,31 @@ import ma "vendor:miniaudio"
 import sdl "vendor:sdl3"
 import og "ogui"
 
+EXPAND_ARTIST_BTN_SIZE :: 20
+ICON_SIZE :: [2]i64{30,30}
 LINE_THICKNESS :: 1
 PADDING_RIGHT :: 5
 DEFAULT_RADIUS :: og.Vec4{5, 5, 5, 5}
 
-Player_Controls_Panel :: struct {
-    bounds: og.Rect,
-    currently_playing_bounds: og.Rect,
-    progress_bar: og.Rect,
-}
+ALBUM_COVER_CACHE_CAP :: 30
+ALBUM_COVER_ART_SIZE :: 200
 
-Window_Header :: struct {
-    bounds: og.Rect,
-    library_button: Button,
-    playlist_button: Button,
-}
+SIDE_PANEL_PADDING_LEFT :: 10
+SIDE_PANEL_WIDTH :: 300
+FOOTER_HEIGHT :: 30
+HEADER_HEIGHT :: 30
+PLAYER_CONTROLS_HEIGHT :: 130
+COMMAND_PALETTE_WIDTH :: 1000
+CURRENTLY_PLAYING_BOUNDS_HEIGHT :: 100
 
-Scroll_State :: struct {
-    offset_y: f32
-}
-
-Sidebar :: struct {
-    bounds: og.Rect,
-    dragging: bool,
-
-    scroll: Scroll_State,
-}
-
-Context_Menu :: struct {
-    bounds: og.Rect,
-    is_open: bool,
-    track: ^Track,
-}
-
-Command_Palette :: struct {
-    bounds: og.Rect,
-    is_open: bool,
-
-    input: [dynamic]rune,
-    cursor_pos_in_input: i32,
-
-    search_results: [dynamic]Search_Result_Row
-}
+LIST_VIEW_ROW_HEIGHT :: 27
+LIST_VIEW_ITEM_PADDING_LEFT :: ALBUM_COVER_ART_SIZE + 30
 
 draw :: proc() {
     draw_header()
     draw_sidebar()
     draw_track_list()
-    draw_player_controls()
+    draw_player_controls_panel()
     draw_footer()
 
     if s.command_palette.is_open {
@@ -199,11 +176,11 @@ draw_sidebar :: proc() {
             if hovering(s.sidebar.bounds) && f32(content_height) > s.sidebar.bounds.h {
                 max_offset := f32(content_height) - s.sidebar.bounds.h
 
-                if s.input.scroll_down && s.sidebar.scroll.offset_y <= max_offset {
+                if s.ui_manager.scroll_down && s.sidebar.scroll.offset_y <= max_offset {
                     s.sidebar.scroll.offset_y += LIST_VIEW_ROW_HEIGHT
                 }
 
-                if s.input.scroll_up {
+                if s.ui_manager.scroll_up {
                     if s.sidebar.scroll.offset_y - LIST_VIEW_ROW_HEIGHT < 0 {
                         s.sidebar.scroll.offset_y = 0
                     } else {
@@ -284,13 +261,13 @@ draw_sidebar :: proc() {
             }
 
             if s.sidebar.dragging {
-                if s.input.mx > 200 {
-                    s.sidebar.bounds.w = s.input.mx
-                    grab_area.x = s.input.mx
+                if s.ui_manager.mx > 200 {
+                    s.sidebar.bounds.w = s.ui_manager.mx
+                    grab_area.x = s.ui_manager.mx
                     layout_compute(false)
                 }
 
-                if s.input.lmb_released {
+                if s.ui_manager.lmb_released {
                     s.sidebar.dragging = false
                 }
             }
@@ -316,11 +293,11 @@ draw_sidebar :: proc() {
     }
 }
 
-draw_player_controls :: proc() {
+draw_player_controls_panel :: proc() {
     e := &s.player_controls_panel
     og.draw_rect_ex(e.bounds, BG_COLOR)
 
-    // draw line
+    // Panel top line
     line := og.Rect{
         e.bounds.x,
         e.bounds.y,
@@ -329,115 +306,7 @@ draw_player_controls :: proc() {
     }
     og.draw_rect_ex(line, LIGHT_GRAY)
 
-    // controls
-    {
-        margin_y :: 30
-
-        // Play pause btn
-        aw := s.asset.play_icon_texture.width
-        ah := s.asset.play_icon_texture.height
-        play_pause_btn := og.Rect{
-            e.bounds.x + f32(s.window_width / 2) - aw/2,
-            e.bounds.y + margin_y,
-            aw,
-            ah
-        }
-
-        if !s.command_palette.is_open {
-            if hovering(play_pause_btn) {
-                og.draw_rect_ex(play_pause_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-            }
-            if clicked(play_pause_btn) do handle_play_pause()
-        }
-
-        if s.audio_state == .Playing {
-            og.draw_texture(s.asset.pause_icon_texture, play_pause_btn)
-        } else {
-            og.draw_texture(s.asset.play_icon_texture, play_pause_btn)
-        }
-
-
-        // Prev track btn
-        aw = s.asset.backward_icon_texture.width
-        ah = s.asset.backward_icon_texture.height
-        previous_track_btn := og.Rect{
-            play_pause_btn.x - aw/2 - 30,
-            e.bounds.y + margin_y,
-            aw,
-            ah
-        }
-        if !s.command_palette.is_open {
-            if hovering(previous_track_btn) {
-                og.draw_rect_ex(previous_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-            }
-            if clicked(previous_track_btn) do handle_prev_track()
-        }
-        og.draw_texture(s.asset.backward_icon_texture, previous_track_btn)
-
-
-        // Next track btn
-        aw = s.asset.forward_icon_texture.width
-        ah = s.asset.forward_icon_texture.height
-        next_track_btn := og.Rect{
-            play_pause_btn.x + aw/2 + 30,
-            e.bounds.y + margin_y,
-            aw,
-            ah
-        }
-        if !s.command_palette.is_open {
-            if hovering(next_track_btn) {
-                og.draw_rect_ex(next_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-            }
-            if clicked(next_track_btn) do handle_next_track()
-        }
-        og.draw_texture(s.asset.forward_icon_texture, next_track_btn)
-
-        // Shuffle btn
-        aw = s.asset.shuffle_icon_texture.width
-        ah = s.asset.shuffle_icon_texture.height
-        shuffle_btn := og.Rect{
-            play_pause_btn.x - aw/2 - 3*25,
-            e.bounds.y + margin_y,
-            aw,
-            ah
-        }
-        if !s.command_palette.is_open {
-            if hovering(shuffle_btn) {
-                og.draw_rect_ex(shuffle_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-            }
-            if clicked(shuffle_btn) do handle_shuffle_pressed()
-        }
-
-        if s.is_track_queue_shuffeled {
-            og.draw_texture(s.asset.shuffle_active_icon_texture, shuffle_btn)
-        } else {
-            og.draw_texture(s.asset.shuffle_icon_texture, shuffle_btn)
-        }
-
-        // Repeat btn
-        aw = s.asset.repeat_icon_texture.width
-        ah = s.asset.repeat_icon_texture.height
-        repeat_btn := og.Rect{
-            play_pause_btn.x + aw/2 + 3*25,
-            e.bounds.y + margin_y,
-            aw,
-            ah
-        }
-        if !s.command_palette.is_open {
-            if hovering(repeat_btn) {
-                og.draw_rect_ex(repeat_btn, LIGHT_GRAY, DEFAULT_RADIUS)
-            }
-            if clicked(repeat_btn) do handle_repeat_pressed()
-        }
-
-        if s.playback_mode == .Repeat_Queue {
-            og.draw_texture(s.asset.repeat_queue_icon_texture, repeat_btn)
-        } else if s.playback_mode == .Repeat_One {
-            og.draw_texture(s.asset.repeat_one_icon_texture, repeat_btn)
-        } else {
-            og.draw_texture(s.asset.repeat_icon_texture, repeat_btn)
-        }
-    }
+    draw_player_controls(e)
 
     // Progress bar
     {
@@ -473,12 +342,122 @@ draw_player_controls :: proc() {
                 &s.default_font)
 
             if clicked({pb.x, pb.y-7, pb.w, pb.h+15}) {
-                handle_track_seek({s.input.mx, s.input.my})
+                handle_track_seek({s.ui_manager.mx, s.ui_manager.my})
             }
         }
     }
 
     draw_currently_playing_track()
+}
+
+@(private = "file")
+draw_player_controls :: proc(e: ^Player_Controls_Panel) {
+    margin_y :: 30
+
+    // Play pause btn
+    aw := s.asset.play_icon_texture.width
+    ah := s.asset.play_icon_texture.height
+    play_pause_btn := og.Rect{
+        e.bounds.x + f32(s.window_width / 2) - aw/2,
+        e.bounds.y + margin_y,
+        aw,
+        ah
+    }
+
+    if !s.command_palette.is_open {
+        if hovering(play_pause_btn) {
+            og.draw_rect_ex(play_pause_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        if clicked(play_pause_btn) do handle_play_pause()
+    }
+
+    if s.audio_state == .Playing {
+        og.draw_texture(s.asset.pause_icon_texture, play_pause_btn)
+    } else {
+        og.draw_texture(s.asset.play_icon_texture, play_pause_btn)
+    }
+
+
+    // Prev track btn
+    aw = s.asset.backward_icon_texture.width
+    ah = s.asset.backward_icon_texture.height
+    previous_track_btn := og.Rect{
+        play_pause_btn.x - aw/2 - 30,
+        e.bounds.y + margin_y,
+        aw,
+        ah
+    }
+    if !s.command_palette.is_open {
+        if hovering(previous_track_btn) {
+            og.draw_rect_ex(previous_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        if clicked(previous_track_btn) do handle_prev_track()
+    }
+    og.draw_texture(s.asset.backward_icon_texture, previous_track_btn)
+
+
+    // Next track btn
+    aw = s.asset.forward_icon_texture.width
+    ah = s.asset.forward_icon_texture.height
+    next_track_btn := og.Rect{
+        play_pause_btn.x + aw/2 + 30,
+        e.bounds.y + margin_y,
+        aw,
+        ah
+    }
+    if !s.command_palette.is_open {
+        if hovering(next_track_btn) {
+            og.draw_rect_ex(next_track_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        if clicked(next_track_btn) do handle_next_track()
+    }
+    og.draw_texture(s.asset.forward_icon_texture, next_track_btn)
+
+    // Shuffle btn
+    aw = s.asset.shuffle_icon_texture.width
+    ah = s.asset.shuffle_icon_texture.height
+    shuffle_btn := og.Rect{
+        play_pause_btn.x - aw/2 - 3*25,
+        e.bounds.y + margin_y,
+        aw,
+        ah
+    }
+    if !s.command_palette.is_open {
+        if hovering(shuffle_btn) {
+            og.draw_rect_ex(shuffle_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        if clicked(shuffle_btn) do handle_shuffle_pressed()
+    }
+
+    if s.is_track_queue_shuffeled {
+        og.draw_texture(s.asset.shuffle_active_icon_texture, shuffle_btn)
+    } else {
+        og.draw_texture(s.asset.shuffle_icon_texture, shuffle_btn)
+    }
+
+    // Repeat btn
+    aw = s.asset.repeat_icon_texture.width
+    ah = s.asset.repeat_icon_texture.height
+    repeat_btn := og.Rect{
+        play_pause_btn.x + aw/2 + 3*25,
+        e.bounds.y + margin_y,
+        aw,
+        ah
+    }
+    if !s.command_palette.is_open {
+        if hovering(repeat_btn) {
+            og.draw_rect_ex(repeat_btn, LIGHT_GRAY, DEFAULT_RADIUS)
+        }
+        if clicked(repeat_btn) do handle_repeat_pressed()
+    }
+
+    if s.playback_mode == .Repeat_Queue {
+        og.draw_texture(s.asset.repeat_queue_icon_texture, repeat_btn)
+    } else if s.playback_mode == .Repeat_One {
+        og.draw_texture(s.asset.repeat_one_icon_texture, repeat_btn)
+    } else {
+        og.draw_texture(s.asset.repeat_icon_texture, repeat_btn)
+    }
 }
 
 draw_track_list :: proc() {
@@ -494,7 +473,7 @@ draw_track_list :: proc() {
 
         // Handle scrolling
         if hovering(s.list_view.bounds) && !s.command_palette.is_open {
-            if s.input.scroll_down {
+            if s.ui_manager.scroll_down {
                 last_row := s.list_view.data[len(s.list_view.data)-1]
                 actual_y := get_list_view_row_actual_y(last_row)
                 if actual_y > s.list_view.bounds.h {
@@ -504,7 +483,7 @@ draw_track_list :: proc() {
                     // Reached the end
                 }
             }
-            if s.input.scroll_up {
+            if s.ui_manager.scroll_up {
                 res := s.list_view.scroll_offset_idx - SCROLL_INCREMENT
                 if res >= 0 {
                     s.list_view.scroll_offset_idx -= SCROLL_INCREMENT

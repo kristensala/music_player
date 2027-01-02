@@ -4,7 +4,35 @@ import sdl "vendor:sdl3"
 import ma "vendor:miniaudio"
 import og "ogui"
 
-SCROLL_INCREMENT :: 5
+handle_input_events :: proc(event: sdl.Event) {
+    #partial switch event.type {
+    case .TEXT_INPUT:
+        handle_text_input(event)
+        break
+    case .KEY_DOWN:
+        handle_key_down(event)
+        break
+    case .MOUSE_WHEEL:
+        s.ui_manager.scroll_up = event.wheel.y == 1
+        s.ui_manager.scroll_down = event.wheel.y == -1
+        break
+    case .MOUSE_BUTTON_DOWN:
+        handle_mouse_click(event)
+        break
+    case .MOUSE_BUTTON_UP:
+        if event.button.button == sdl.BUTTON_LEFT {
+            s.ui_manager.lmb_released = true
+        }
+
+        break
+    case .MOUSE_MOTION:
+        break
+    }
+
+    mouse_state := sdl.GetMouseState(&s.ui_manager.mx, &s.ui_manager.my)
+    s.ui_manager.lmb_held = mouse_state == sdl.BUTTON_LMASK
+}
+
 
 @(private = "file")
 handle_text_input :: proc(e: sdl.Event) {
@@ -22,6 +50,7 @@ handle_text_input :: proc(e: sdl.Event) {
 handle_key_down :: proc(e: sdl.Event) {
     s.context_menu.is_open = false
 
+    // Handle command palette input
     if s.command_palette.is_open {
         if e.key.key == sdl.K_ESCAPE {
             s.command_palette.is_open = false
@@ -69,11 +98,11 @@ handle_key_down :: proc(e: sdl.Event) {
 
 @(private = "file")
 handle_mouse_click :: proc(event: sdl.Event) {
-    s.input.press_x = event.button.x
-    s.input.press_y = event.button.y
+    s.ui_manager.press_x = event.button.x
+    s.ui_manager.press_y = event.button.y
 
     if event.button.button == sdl.BUTTON_LEFT {
-        s.input.lmb_pressed = true
+        s.ui_manager.lmb_pressed = true
 
         // Close the context menu
         if s.context_menu.is_open {
@@ -82,7 +111,7 @@ handle_mouse_click :: proc(event: sdl.Event) {
     }
 
     if event.button.button == sdl.BUTTON_RIGHT {
-        s.input.rmb_pressed = true
+        s.ui_manager.rmb_pressed = true
     }
 }
 
@@ -183,47 +212,18 @@ handle_track_seek :: proc(mouse: sdl.FPoint) {
     ma.sound_seek_to_second(s.ma_sound, cursor)
 }
 
-handle_input_events :: proc(event: sdl.Event) {
-    #partial switch event.type {
-    case .TEXT_INPUT:
-        handle_text_input(event)
-        break
-    case .KEY_DOWN:
-        handle_key_down(event)
-        break
-    case .MOUSE_WHEEL:
-        s.input.scroll_up = event.wheel.y == 1
-        s.input.scroll_down = event.wheel.y == -1
-        break
-    case .MOUSE_BUTTON_DOWN:
-        handle_mouse_click(event)
-        break
-    case .MOUSE_BUTTON_UP:
-        if event.button.button == sdl.BUTTON_LEFT {
-            s.input.lmb_released = true
-        }
-
-        s.current_resizing_element = nil
-        break
-    case .MOUSE_MOTION:
-        break
-    }
-
-    mouse_state := sdl.GetMouseState(&s.input.mx, &s.input.my)
-    s.input.lmb_held = mouse_state == sdl.BUTTON_LMASK
-}
 
 hovering :: proc(rect: og.Rect) -> bool {
-    return sdl.PointInRectFloat({s.input.mx, s.input.my}, rect)
+    return sdl.PointInRectFloat({s.ui_manager.mx, s.ui_manager.my}, rect)
 }
 
 // Detects left click
 clicked :: proc(rect: og.Rect) -> bool {
-    return sdl.PointInRectFloat({s.input.mx, s.input.my}, rect) && s.input.lmb_pressed
+    return sdl.PointInRectFloat({s.ui_manager.mx, s.ui_manager.my}, rect) && s.ui_manager.lmb_pressed
 }
 
 right_clicked :: proc(rect: og.Rect) -> bool {
-    return sdl.PointInRectFloat({s.input.mx, s.input.my}, rect) && s.input.rmb_pressed
+    return sdl.PointInRectFloat({s.ui_manager.mx, s.ui_manager.my}, rect) && s.ui_manager.rmb_pressed
 }
 
 

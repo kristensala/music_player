@@ -4,30 +4,6 @@ import "core:strings"
 import "core:slice"
 import "core:sort"
 import "core:unicode/utf8"
-import "core:fmt"
-
-Command :: enum {
-    Create_Playlist,
-    Change_Library_Path,
-    Change_Theme
-}
-
-Result_Row_Type :: enum {
-    Command,
-    Track,
-    Album,
-    Artist
-}
-
-Search_Result_Row :: struct {
-    type: Result_Row_Type,
-    track: ^Track,
-    album: ^Album,
-    artist: ^Artist,
-    cmd: Command,
-
-    similarity: f32
-}
 
 /*
    ```

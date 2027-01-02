@@ -15,8 +15,6 @@ import sdl "vendor:sdl3"
 import gl "vendor:OpenGL"
 import ma "vendor:miniaudio"
 
-ICON_SIZE :: [2]i64{30,30}
-
 FONT_DATA :: #load("assets/Inter-Medium.ttf")
 
 PLAY_ICON :: #load("assets/play.png")
@@ -37,190 +35,12 @@ WINDOW_MAXIMIZE_ICON :: #load("assets/window-maximize.png")
 WINDOW_MINIMIZE_ICON :: #load("assets/window-minimize.png")
 
 Album_Idx :: i32
-
-ALBUM_COVER_CACHE_CAP :: 30
-ALBUM_COVER_ART_SIZE :: 200
-
-SIDE_PANEL_PADDING_LEFT :: 10
-SIDE_PANEL_WIDTH :: 300
-FOOTER_HEIGHT :: 30
-HEADER_HEIGHT :: 30
-PLAYER_CONTROLS_HEIGHT :: 130
-COMMAND_PALETTE_WIDTH :: 1000
-CURRENTLY_PLAYING_BOUNDS_HEIGHT :: 100
-
-LIST_VIEW_ROW_HEIGHT :: 27
-LIST_VIEW_ITEM_PADDING_LEFT :: ALBUM_COVER_ART_SIZE + 30
-
-// Colors
-DARK_GRAY :: og.Color{ 29, 29, 29, 1 }
-LESS_DARK_GRAY :: og.Color{ 50, 50, 50, 1 }
-BG_COLOR :: DARK_GRAY
-ACCENT_COLOR :: og.Color{229,148,0, 1}
-LIGHT_GRAY :: og.Color{ 100, 100, 100, 1 }
-TEXT_COLOR :: og.Color{ 200, 200, 200, 1}
-
-EXPAND_ARTIST_BTN_SIZE :: 20
-
-Track :: struct {
-    title: string,
-    artist: string,
-    album_artist: string,
-    album_title: string,
-    album_idx: i32,
-    file_path: string,
-    file_name: string,
-}
-
-Audio_State :: enum {
-    Stopped,
-    Paused,
-    Playing
-}
-
-Album :: struct {
-    title: string,
-    title_length_px: f32,
-
-    artist: string,
-    cover_art_path: string,
-    cover_art_cache_entry_idx: i32,
-    tracks: [dynamic]^Track,
-}
-
-Button :: struct {
-    bounds: og.Rect,
-    text: og.Text,
-    is_active: bool
-}
-
-
-Column :: struct {
-    bounds: og.Rect,
-    label: string,
-}
-
-Resizeable_Element :: union {
-    ^Sidebar,
-    ^Column
-}
-
-Row_Type :: enum {
-    Dummy,  // Empty row to fill the space in a list view and keep rows the same height
-    Album,
-    Track,
-}
-
-Row :: struct {
-    type: Row_Type,
-    track: ^Track,
-    album_idx: Album_Idx,
-
-    /* Every row has a fixed position in list view */
-    pos_y: i32,
-    bounds: og.Rect,
-}
-
-Playback_Mode :: enum {
-    Normal,
-    Repeat_Queue,
-    Repeat_One,
-}
-
-// TODO
-Theme :: struct {
-    name: string,
-    bg_color: og.Color,
-    text_color: og.Color,
-    header_color: og.Color,
-    footer_color: og.Color,
-    accent_color: og.Color
-}
-
-List_View :: struct {
-    bounds: og.Rect,
-    content_height: i32,
-
-    scroll_offset_idx: i32,
-    scroll_offset_in_px: i32,
-
-    /*album_column: Column,
-    track_title_column: Column,
-    artist_column: Column,*/
-
-    rebuild_rows: bool,
-    data: [dynamic]Row,
-
-    selected_row_idx: i32
-}
-
-UiInput :: struct {
-    mx, my: f32,              // Current mouse x and y
-    press_x, press_y: f32,    // Where lmb was pressed
-    lmb_pressed: bool,
-    lmb_released: bool,
-    lmb_held: bool,
-
-    rmb_pressed: bool,
-
-    scroll_up: bool,
-    scroll_down: bool,
-}
-
-Artist :: struct {
-    name: string,
-    albums: [dynamic]^Album,
-}
-
-Artist_List_Item :: struct {
-    bounds: og.Rect,
-    text_pos_y: f32,
-
-    artist: ^Artist,
-    artist_name: string,
-    artist_albums: [dynamic]^Album,
-    album_count: i32,
-
-    display_text: [50]u8,            // "{artist_name} ({album_count})"
-
-    expand_btn: og.Rect,
-    expanded: bool,
-}
-
-Asset :: struct {
-    play_icon_texture: og.Texture,
-    pause_icon_texture: og.Texture,
-    shuffle_icon_texture: og.Texture,
-    shuffle_active_icon_texture: og.Texture,
-    repeat_icon_texture: og.Texture,
-    repeat_queue_icon_texture: og.Texture,
-    repeat_one_icon_texture: og.Texture,
-    forward_icon_texture: og.Texture,
-    backward_icon_texture: og.Texture,
-    angle_right_icon_texture: og.Texture,
-    search_icon_texture: og.Texture,
-    user_icon_texture: og.Texture,
-
-    window_close_icon_texture: og.Texture,
-    window_maximize_icon_texture: og.Texture,
-    window_minimize_icon_texture: og.Texture,
-}
-
-Album_Art_Cache :: struct {
-    entries  : [ALBUM_COVER_CACHE_CAP]^Album_Art_Cache_Entry,
-    count    : i32, // cache count
-}
-
-Album_Art_Cache_Entry :: struct {
-    texture      : og.Texture,
-    album_idx    : i32,
-    frame        : u64 // last frame it was rendered
-}
+Artist_Idx :: i32
 
 App_State :: struct {
     running: bool,
     current_frame_rendered: u64,
-    input: UiInput,
+    ui_manager: Ui_Manager,
 
     window_width: i32,
     window_height: i32,
@@ -235,7 +55,6 @@ App_State :: struct {
     library_path: string,
 
     // Gui
-    current_resizing_element: Resizeable_Element,
     command_palette: Command_Palette,
     window_header: Window_Header,
     sidebar: Sidebar,
@@ -270,9 +89,12 @@ App_State :: struct {
     ma_sound: ^ma.sound,
     ma_sound_length_in_seconds: f32,
 
-    artist_inverted_idx: map[string][dynamic]i32
+    // Search info
+    artist_inverted_idx: map[string][dynamic]Artist_Idx,
+    //album_inverted_idx: map[string][dynamic]i32 // TODO
 }
 
+// Global app state
 s: ^App_State
 
 main :: proc() {
@@ -344,12 +166,12 @@ main :: proc() {
 
         // Reset input
         {
-            s.input.lmb_pressed = false
-            s.input.lmb_released = false
-            s.input.lmb_held = false
-            s.input.rmb_pressed = false
-            s.input.scroll_up = false
-            s.input.scroll_down = false
+            s.ui_manager.lmb_pressed = false
+            s.ui_manager.lmb_released = false
+            s.ui_manager.lmb_held = false
+            s.ui_manager.rmb_pressed = false
+            s.ui_manager.scroll_up = false
+            s.ui_manager.scroll_down = false
         }
 
         event: sdl.Event
