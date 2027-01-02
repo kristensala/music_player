@@ -29,6 +29,7 @@ BACKWARD_ICON :: #load("assets/backward-step.png")
 ANGLE_RIGHT_ICON :: #load("assets/angle-right.png")
 SEARCH_ICON :: #load("assets/search.png")
 USER_ICON :: #load("assets/user.png")
+ALBUM_ICON :: #load("assets/compact-disc.png")
 
 WINDOW_CLOSE_ICON :: #load("assets/xmark.png")
 WINDOW_MAXIMIZE_ICON :: #load("assets/window-maximize.png")
@@ -90,8 +91,8 @@ App_State :: struct {
     ma_sound_length_in_seconds: f32,
 
     // Search info
-    artist_inverted_idx: map[string][dynamic]Artist_Idx,
-    //album_inverted_idx: map[string][dynamic]i32 // TODO
+    artist_inverted_idx: map[Artist_Name_Key][dynamic]Artist_Idx,
+    album_inverted_idx: map[Album_Title_Key][dynamic]Album_Idx // TODO
 }
 
 // Global app state
@@ -142,7 +143,8 @@ main :: proc() {
     
     load_assets()
     init_library()
-    s.artist_inverted_idx = build_artist_trigram_index(s.artists[:])
+    s.artist_inverted_idx = build_artist_trigram_index(s.artists)
+    s.album_inverted_idx = build_album_trigram_index(s.albums)
 
     layout_create_static()
     layout_compute(true)
@@ -310,6 +312,10 @@ load_assets :: proc() {
     texture, texture_loaded = og.load_texture_from_memory(raw_data(USER_ICON), i32(len(USER_ICON)), ICON_SIZE)
     assert(texture_loaded)
     s.asset.user_icon_texture = texture
+
+    texture, texture_loaded = og.load_texture_from_memory(raw_data(ALBUM_ICON), i32(len(ALBUM_ICON)), ICON_SIZE)
+    assert(texture_loaded)
+    s.asset.album_icon_texture = texture
 }
 
 @(private = "file")
@@ -572,8 +578,6 @@ create_albums :: proc() {
         album := &s.albums[album_idx]
         append(&album.tracks, &track)
         track.album_idx = album_idx
-
-
     }
 
     for a in s.albums {
@@ -601,6 +605,7 @@ shutdown :: proc() {
     og.destroy_texture(&s.asset.angle_right_icon_texture)
     og.destroy_texture(&s.asset.search_icon_texture)
     og.destroy_texture(&s.asset.user_icon_texture)
+    og.destroy_texture(&s.asset.album_icon_texture)
 
     og.destroy_texture(&s.asset.window_close_icon_texture)
     og.destroy_texture(&s.asset.window_maximize_icon_texture)
@@ -611,6 +616,12 @@ shutdown :: proc() {
         delete(key)
     }
     delete(s.artist_inverted_idx)
+
+    for key, value in s.album_inverted_idx {
+        delete(value)
+        delete(key)
+    }
+    delete(s.album_inverted_idx)
 
     for e in s.album_art_cache.entries {
         if e == nil do continue
@@ -761,6 +772,7 @@ get_list_view_row_actual_y :: proc(row: Row) -> f32 {
 
 // Pre measure width of the text and size the button based on that
 // Create once and position during draw calls
+// TODO: maybe I should create them every frame, when I want to make everything font size dependent
 create_header_button :: proc(label: string, is_active: bool = false) -> Button {
     text := og.create_text(&s.default_font, label)
 

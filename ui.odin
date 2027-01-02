@@ -670,72 +670,90 @@ draw_command_palette :: proc() {
 
         // Draw search results
         {
-            h :: 50
-            padding_left :: 10
-
+            row_height :: 50
             pos_y := s.command_palette.bounds.y + 45 // 40 is text input height
             for r in s.command_palette.search_results {
                 row := og.Rect{
                     s.command_palette.bounds.x + 10,
                     pos_y,
                     s.command_palette.bounds.w - 20,
-                    h
+                    row_height
                 }
-                //og.draw_rect_ex(row, og.ORANGE, DEFAULT_RADIUS)
-
-                // Line
-                og.draw_rect_ex(
-                    {row.x+5, row.y+row.h-1, row.w-10, 1},
-                    LESS_DARK_GRAY)
-
-                text_x := row.x + padding_left
-                text_y := center_text_y(row)
+                // Bottom line
+                og.draw_rect_ex({row.x + 5, row.y + row.h - 1, row.w - 10, 1}, LESS_DARK_GRAY)
 
                 if hovering(row) {
                     og.draw_rect_ex(row, LESS_DARK_GRAY, DEFAULT_RADIUS)
                 }
 
-                if r.type == .Artist {
-                    if clicked(row) {
-                        // TODO
-                        fmt.println("Selected: ", r.artist)
-                    }
+                draw_search_result_row(r, row, r.type)
 
-                    og.draw_texture(
-                        s.asset.user_icon_texture,
-                        {row.x + padding_left, text_y - 2, 20, 20}, 
-                        LIGHT_GRAY)
-
-                    og.draw_text(
-                        "ARTIST",
-                        {text_x + 30, text_y},
-                        LIGHT_GRAY, 
-                        &s.default_font)
-
-                    og.draw_texture(
-                        s.asset.angle_right_icon_texture,
-                        {text_x + 85, text_y, 20, 18},
-                        LIGHT_GRAY)
-                }
-
-                og.draw_text(
-                    r.artist.name,
-                    {row.x + 120, text_y},
-                    TEXT_COLOR, 
-                    &s.default_font)
-
-                og.draw_text(
-                    fmt.tprintfln("%f", r.similarity),
-                    {row.x + row.w - 50, text_y},
-                    LIGHT_GRAY, 
-                    &s.default_font)
-
-                pos_y += h
+                pos_y += row_height
             }
         }
     }
     scissor_end()
 
+}
+
+draw_search_result_row :: proc(r: Search_Result_Row, row: og.Rect, type: Result_Row_Type) {
+    padding_left :: 10
+
+    og.draw_rect_ex({row.x+5, row.y+row.h-1, row.w-10, 1}, LESS_DARK_GRAY)
+
+    text_x := row.x + padding_left
+    text_y := center_text_y(row)
+
+    title: string
+    body: string
+    icon_texture: og.Texture
+
+    if type == .Album && r.album != nil {
+        icon_texture = s.asset.album_icon_texture
+        title = "ALBUM"
+        body = r.album.title
+
+        if clicked(row) {
+            // TODO
+            fmt.println("Album: ", body)
+        }
+    }
+
+    if type == .Artist && r.artist != nil {
+        icon_texture = s.asset.user_icon_texture
+        title = "ARTIST"
+        body = r.artist.name
+
+        if clicked(row) {
+            // TODO
+            fmt.println("ARTIST: ", body)
+        }
+    }
+
+    icon_bounds := og.Rect{row.x + padding_left, text_y - 2, 20, 20}
+    og.draw_texture(icon_texture, icon_bounds, LIGHT_GRAY)
+    og.draw_text(
+        title,
+        {text_x + 30, text_y},
+        LIGHT_GRAY, 
+        &s.default_font)
+
+    og.draw_texture(
+        s.asset.angle_right_icon_texture,
+        {text_x + 85, text_y, 20, 18},
+        LIGHT_GRAY)
+
+    og.draw_text(
+        body,
+        {row.x + 120, text_y},
+        TEXT_COLOR, 
+        &s.default_font)
+
+    og.draw_text(
+        fmt.tprintfln("%f", r.similarity),
+        {row.x + row.w - 50, text_y},
+        LIGHT_GRAY, 
+        &s.default_font)
 }
 
 // gl.Scissor reads 0 coors from bottom left, this filps them to top left.

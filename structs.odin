@@ -90,6 +90,7 @@ Asset :: struct {
     angle_right_icon_texture: og.Texture,
     search_icon_texture: og.Texture,
     user_icon_texture: og.Texture,
+    album_icon_texture: og.Texture,
 
     window_close_icon_texture: og.Texture,
     window_maximize_icon_texture: og.Texture,
@@ -210,5 +211,6 @@ Search_Result_Row :: struct {
     artist: ^Artist,
     cmd: Command,
 
+    selected: bool,         // Is row selected
     similarity: f32
 }

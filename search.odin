@@ -1,9 +1,109 @@
 package main
 
 import "core:strings"
+import "core:fmt"
 import "core:slice"
 import "core:sort"
 import "core:unicode/utf8"
+
+Album_Title_Key :: string
+Artist_Name_Key :: string
+
+// Command palette search entry point. Gets input from `s.command_palette.input`
+// Filter with trigrams and apply jaccard distance algorithm
+search :: proc() {
+    clear(&s.command_palette.search_results)
+
+    if len(s.command_palette.input) >= 3 {
+        str := utf8.runes_to_string(s.command_palette.input[:], context.temp_allocator)
+        input_trigrams := to_trigrams(str)
+        defer delete(input_trigrams)
+
+        run_artist_search(str, input_trigrams)
+        run_album_search(str, input_trigrams)
+
+        sort.quick_sort_proc(s.command_palette.search_results[:], proc(x, y: Search_Result_Row) -> int {
+            if x.similarity > y.similarity do return -1
+            if x.similarity < y.similarity do return 1
+            return 0
+        })
+    }
+}
+
+@(private = "file")
+run_album_search :: proc(input: string, input_trigrams: [dynamic]string) {
+    album_search_results: [dynamic]Album_Idx
+    defer delete(album_search_results)
+
+    for t, value in s.album_inverted_idx {
+        if slice.contains(input_trigrams[:], t) {
+            append(&album_search_results, ..value[:])
+        }
+    }
+
+    unique_albums: map[string]Album_Idx
+    defer delete(unique_albums)
+
+    for album_idx in album_search_results {
+        album := &s.albums[album_idx]
+        if album == nil {
+            fmt.println("could not find alubm: ", album_idx)
+            continue
+        }
+
+        album_key := fmt.tprintf("%s-%s", album.title, album.artist)
+
+        _, exists := unique_albums[album_key]
+        if exists do continue
+        unique_albums[album_key] = album_idx
+
+
+        j := jaccard_similarity(input, album.title)
+        if j > 0 {
+            row := Search_Result_Row{
+                type = .Album,
+                album = album,
+                similarity = j
+            }
+            append(&s.command_palette.search_results, row)
+        }
+    }
+}
+
+@(private = "file")
+run_artist_search :: proc(input: string, input_trigrams: [dynamic]string) {
+    artist_search_results: [dynamic]Artist_Idx
+    defer delete(artist_search_results)
+
+    // Only get artists which contain input trigrams
+    // TODO: album_inverted_idx
+    for t, value in s.artist_inverted_idx {
+        if slice.contains(input_trigrams[:], t) {
+            append(&artist_search_results, ..value[:])
+        }
+    }
+
+    unique_artists: map[i32]i32
+    defer delete(unique_artists)
+
+    for artist_idx in artist_search_results {
+        _, exists := unique_artists[artist_idx]
+        if exists do continue
+        unique_artists[artist_idx] = artist_idx
+
+        artist := &s.artists[artist_idx]
+
+        j := jaccard_similarity(input, artist.name)
+        if j > 0 {
+            row := Search_Result_Row{
+                type = .Artist,
+                artist = artist,
+                similarity = j
+            }
+            append(&s.command_palette.search_results, row)
+        }
+    }
+}
 
 /*
    ```
@@ -46,52 +146,6 @@ jaccard_similarity :: proc(s1: string, s2: string) -> f32 {
     return j
 }
 
-search :: proc() {
-    clear(&s.command_palette.search_results)
-
-    if len(s.command_palette.input) >= 3 {
-        result: [dynamic]i32
-        defer delete(result)
-
-        str := utf8.runes_to_string(s.command_palette.input[:], context.temp_allocator)
-        tri := to_trigrams(str)
-        defer delete(tri)
-
-        for t, value in s.artist_inverted_idx {
-            if slice.contains(tri[:], t) {
-                append(&result, ..value[:])
-            }
-        }
-
-        unique_artists: map[i32]i32
-        defer delete(unique_artists)
-
-        for artist_idx in result {
-            _, exists := unique_artists[artist_idx]
-            if exists do continue
-            unique_artists[artist_idx] = artist_idx
-
-            artist := &s.artists[artist_idx]
-
-            j := jaccard_similarity(str, artist.name)
-            if j > 0 {
-                row := Search_Result_Row{
-                    type = .Artist,
-                    artist = artist,
-                    similarity = j
-                }
-                append(&s.command_palette.search_results, row)
-            }
-        }
-
-        sort.quick_sort_proc(s.command_palette.search_results[:], proc(x, y: Search_Result_Row) -> int {
-            if x.similarity > y.similarity do return -1
-            if x.similarity < y.similarity do return 1
-            return 0
-        })
-    }
-}
-
 /*
    Single string can have duplicate qgrams
    ```
@@ -114,8 +168,8 @@ remove_duplicates :: proc(s: []string) -> []string {
     return s[:u]
 }
 
-build_artist_trigram_index :: proc(data: []Artist) -> map[string][dynamic]i32 {
-    trigram_index: map[string][dynamic]i32
+build_artist_trigram_index :: proc(data: [dynamic]Artist) -> map[Artist_Name_Key][dynamic]Artist_Idx {
+    trigram_index: map[Artist_Name_Key][dynamic]Artist_Idx
 
     for artist, idx in data {
         trigrams := to_trigrams(artist.name)
@@ -125,22 +179,44 @@ build_artist_trigram_index :: proc(data: []Artist) -> map[string][dynamic]i32 {
 			delete(trigrams)
 		}
 
-		unique := remove_duplicates(trigrams[:])
-		resize(&trigrams, len(unique))
-
-        for t in trigrams {
-            list, exists := trigram_index[t]
-            if exists {
-                append(&list, i32(idx))
-                trigram_index[t] = list
-            } else {
-                key := strings.clone(t)
-                trigram_index[key] = make([dynamic]i32, 1)
-                trigram_index[key][0] = i32(idx)
-            }
-        }
+        append_to_index(&trigram_index, &trigrams, i32(idx))
     }
     return trigram_index
+}
+
+build_album_trigram_index :: proc(data: [dynamic]Album) -> map[Album_Title_Key][dynamic]Album_Idx {
+    trigram_index := make(map[Album_Title_Key][dynamic]Album_Idx)
+
+    for album, idx in data {
+        trigrams := to_trigrams(album.title)
+
+        defer {
+			for t in trigrams do delete(t)
+			delete(trigrams)
+		}
+
+        append_to_index(&trigram_index, &trigrams, i32(idx))
+    }
+
+    return trigram_index
+}
+
+@(private = "file")
+append_to_index :: proc(trigram_index: ^map[string][dynamic]i32, trigrams: ^[dynamic]string, item_idx: i32) {
+    unique := remove_duplicates(trigrams[:])
+    resize(trigrams, len(unique))
+
+    for t in trigrams {
+        list, exists := trigram_index[t]
+        if exists {
+            append(&list, item_idx)
+            trigram_index[t] = list
+        } else {
+            key := strings.clone(t)
+            trigram_index[key] = make([dynamic]i32, 1)
+            trigram_index[key][0] = item_idx
+        }
+    }
 }
 
 to_trigrams :: proc(input: string) -> [dynamic]string {
